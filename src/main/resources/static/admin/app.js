@@ -1,5 +1,5 @@
 // =====================================================================
-// BeautyStock - panel de administracion de Vivanta Coleccion
+// BeautyStock - panel de administracion del negocio
 // Cada "vista" (Panel, Ventas, Inventario...) es una funcion que dibuja
 // su contenido dentro de <div id="vista"> usando datos de la API.
 // =====================================================================
@@ -24,8 +24,8 @@ const opcionesMetodo = (sel) => Object.entries(METODOS).map(([v, t]) => `<option
 const telWa = (t) => { const d = String(t || '').replace(/\D/g, ''); return d.length === 10 ? '57' + d : d; };
 const normalizar = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Foto principal del producto o, si no tiene, el isotipo de Vivanta. */
-const fotoProducto = (p) => p.imagenes?.length ? `/api/public/imagenes/${p.imagenes[0]}` : '/img/isotipo-vivanta.png';
+/** Foto principal del producto o, si no tiene, el icono del negocio. */
+const fotoProducto = (p) => p.imagenes?.length ? `/api/public/imagenes/${p.imagenes[0]}` : (negocio.iconoUrl || '/img/sin-foto.svg');
 
 /** Opciones tipo "pastilla" (radios), como en el diseno. */
 const pastillas = (nombre, opciones, elegida) => opciones.map(([valor, texto]) =>
@@ -44,7 +44,7 @@ const ICONOS = {
 const icono = (nombre, tam = 20) => `<svg class="icono-svg" width="${tam}" height="${tam}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[nombre]}</svg>`;
 
 /** Datos del negocio (nombre para mensajes de WhatsApp). Se cargan al iniciar. */
-let negocio = { nombreNegocio: 'Vivanta Colección' };
+let negocio = { nombreNegocio: '' };
 
 /** Llama a la API. Lanza un error con el mensaje del servidor si algo falla. */
 async function api(url, { metodo = 'GET', datos, formulario } = {}) {
@@ -1880,7 +1880,7 @@ async function reportes() {
     if (!respuesta.ok) throw new Error((await respuesta.json().catch(() => ({}))).mensaje || 'No se pudo generar el Excel.');
     const enlace = document.createElement('a');
     enlace.href = URL.createObjectURL(await respuesta.blob());
-    enlace.download = `reporte-vivanta-${filtro.desde}-al-${filtro.hasta}.xlsx`;
+    enlace.download = `reporte-${filtro.desde}-al-${filtro.hasta}.xlsx`;
     enlace.click();
     setTimeout(() => URL.revokeObjectURL(enlace.href), 10000);
   }));
@@ -2008,6 +2008,15 @@ async function configuracion() {
         <label>Domicilio gratis en pedidos desde <input name="envioGratisDesde" type="number" min="0" step="1000" data-numero value="${c.envioGratisDesde || ''}" placeholder="Ej. 200000"></label>
       </div><p class="suave" style="margin:10px 0 0">100 % = el precio sugerido es el doble del costo. Se redondea al millar más cercano.
         Si pones un valor de domicilio gratis, el catálogo lo anuncia arriba y no cobra el domicilio cuando el pedido llega a ese valor. Déjalo vacío para no usarlo.</p></section>
+      <section class="tarjeta"><h2>Marca</h2><div class="campos">
+        ${campo('frase', 'Frase de la marca', 'text', 'maxlength="120" placeholder="Ej. Un universo de belleza por descubrir."')}
+        <label>Color principal
+          <span class="fila" style="gap:10px;align-items:center;flex-wrap:nowrap">
+            <input name="colorPrincipal" type="color" value="${esc(c.colorPrincipal || '#C65360')}" style="width:64px;height:46px;padding:4px;flex:0 0 auto">
+            <span class="suave" id="color-hex">${esc(c.colorPrincipal || '#C65360')}</span>
+          </span>
+        </label>
+      </div><p class="suave" style="margin:10px 0 0">La frase va en arco sobre el logo del catálogo y al compartirlo. Del color principal salen todos los tonos del catálogo y del panel; el texto blanco debe leerse bien sobre él.</p></section>
       <section class="tarjeta"><h2>Catálogo digital</h2>
         <div class="fila">${check('catalogoHabilitado', 'Catálogo habilitado')}${check('mostrarAgotados', 'Mostrar productos agotados con etiqueta «Agotado» (si no, se ocultan)')}</div>
         <div class="fila" style="margin-top:1em;align-items:flex-start;gap:20px">
@@ -2016,7 +2025,7 @@ async function configuracion() {
             <p style="margin:0">Enlace público: <a href="${urlCatalogo}" target="_blank" rel="noopener">${urlCatalogo}</a></p>
             <div class="fila"><button type="button" id="copiar">Copiar enlace</button>
               <a class="boton" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Mira el catálogo de ' + (c.nombreNegocio || negocio.nombreNegocio) + ': ' + urlCatalogo)}">Compartir por WhatsApp</a>
-              <a class="boton" id="descargar-qr" download="catalogo-vivanta-qr.png">Descargar QR</a></div>
+              <a class="boton" id="descargar-qr" download="catalogo-qr.png">Descargar QR</a></div>
           </div>
         </div>
       </section>
@@ -2026,15 +2035,21 @@ async function configuracion() {
       </section>
       <div class="fila fin"><button class="primario">Guardar configuración</button></div>
     </form>
-    <section class="tarjeta"><h2>Logo</h2>
-      <p class="suave">El logo de Vivanta Colección ya viene incluido en la app, el catálogo y los recibos. Sube otro solo si quieres reemplazarlo.</p>
-      <img class="logo" src="${c.tieneLogo ? '/api/public/logo?' + Date.now() : '/img/logo-vivanta.png'}" alt="Logo actual" style="max-height:90px;max-width:240px;margin-bottom:1em">
-      <form id="form-logo" class="fila"><input type="file" name="archivo" accept="image/*" required style="flex:1"><button>Subir otro logo</button></form>
+    <section class="tarjeta"><h2>Logos</h2>
+      <p class="suave">Sube imágenes PNG, JPG o WEBP. Mejor con fondo transparente (PNG).</p>
+      <div class="logos-marca">
+        ${tarjetaLogo('logo', 'Logo principal', 'Para el panel, el inicio de sesión y los recibos. Sobre fondo claro.', c.logoUrl, false)}
+        ${tarjetaLogo('logo-blanco', 'Logo para el catálogo', 'Va en el encabezado del catálogo, sobre el color principal: mejor blanco y transparente.', c.logoBlancoUrl, true)}
+        ${tarjetaLogo('icono', 'Ícono', 'Cuadrado. Pestaña del navegador y productos sin foto.', c.iconoUrl, false)}
+      </div>
     </section>
-    <section class="tarjeta" id="config-promos"></section>
-    <section class="tarjeta" id="config-destacadas"></section>`;
+    <section class="tarjeta" id="config-politicas"></section>
+    <section class="tarjeta" id="config-promos"></section>`;
   intentar(promocionesCatalogo);
-  intentar(categoriasDestacadas);
+  intentar(politicasConfig);
+  // El color se ve en vivo al elegirlo (se guarda con "Guardar configuración").
+  const selectorColor = $('#form-config [name="colorPrincipal"]');
+  selectorColor.addEventListener('input', () => { $('#color-hex').textContent = selectorColor.value.toUpperCase(); aplicarColorMarca(selectorColor.value, false); });
 
   if (window.qrcode) {
     const qr = qrcode(0, 'M');
@@ -2054,19 +2069,100 @@ async function configuracion() {
       datos.metaVentasMes = datos.metaVentasMes ?? 0;
       datos.metaUtilidadMes = datos.metaUtilidadMes ?? 0;
       datos.envioGratisDesde = datos.envioGratisDesde ?? 0;
+      datos.frase = datos.frase ?? '';
       negocio = await api('/api/configuracion', { metodo: 'PUT', datos: { ...datos, tieneLogo: c.tieneLogo } });
+      aplicarColorMarca(negocio.colorPrincipal);
+      pintarLogosMarca(negocio);
       avisar('Configuración guardada');
     });
   });
-  $('#form-logo').addEventListener('submit', (e) => {
+  $$('form[data-subir]').forEach((form) => form.addEventListener('submit', (e) => {
     e.preventDefault();
     intentar(async () => {
-      // El logo se sube tal cual para conservar su fondo transparente.
-      await api('/api/configuracion/logo', { metodo: 'POST', formulario: new FormData(e.target) });
-      avisar('Logo actualizado');
+      // La imagen se sube tal cual para conservar su fondo transparente.
+      await api('/api/configuracion/' + form.dataset.subir, { metodo: 'POST', formulario: new FormData(form) });
+      avisar('Imagen actualizada');
+      negocio = await api('/api/configuracion');
+      pintarLogosMarca(negocio);
+      aplicarIconoMarca(negocio.iconoUrl);
       configuracion();
     });
-  });
+  }));
+}
+
+/** Tarjeta para subir un logo: vista previa (sobre el color principal si es el logo blanco) y el boton. */
+function tarjetaLogo(ruta, titulo, ayuda, url, sobreColor) {
+  return `<div class="logo-marca">
+      <strong>${titulo}</strong>
+      <div class="vista-logo ${sobreColor ? 'sobre-color' : ''}">${url ? `<img src="${esc(url)}" alt="">` : '<span class="suave">Sin imagen</span>'}</div>
+      <p class="suave">${ayuda}</p>
+      <form data-subir="${ruta}" class="fila"><input type="file" name="archivo" accept="image/png,image/jpeg,image/webp" required style="flex:1;min-width:0"><button>Subir</button></form>
+    </div>`;
+}
+
+// ---------- Políticas del negocio (dentro de Configuracion) ----------
+
+/**
+ * Editor de las politicas que salen al final del catalogo. Cada una tiene titulo y texto;
+ * se pueden agregar, quitar y mover. Se guardan todas juntas.
+ */
+async function politicasConfig() {
+  const caja = $('#config-politicas');
+  let lista = await api('/api/configuracion/politicas');
+  const dibujar = () => {
+    caja.innerHTML = `
+      <div class="fila" style="justify-content:space-between"><h2 style="margin:0">Políticas del negocio</h2>
+        <button type="button" id="agregar-politica">${icono('mas', 18)}Agregar política</button></div>
+      <p class="suave">Salen al final del catálogo, cada una cerrada con una flechita. Formato del texto:
+        una línea como <code>1. ENVÍOS NACIONALES</code> es un subtítulo, <code>## Texto</code> un subtítulo menor,
+        <code>* algo</code> una viñeta, y una línea en blanco separa párrafos. Los correos se vuelven enlaces solos.</p>
+      ${lista.length ? '' : '<p class="vacio">Aún no hay políticas. Mientras no haya, el catálogo no muestra la sección.</p>'}
+      <div class="lista-politicas">${lista.map((p, i) => `<div class="politica-editor" data-i="${i}">
+          <div class="fila" style="gap:8px">
+            <label style="flex:1;min-width:200px">Título <input data-campo="titulo" maxlength="150" value="${esc(p.titulo)}" required></label>
+            <div class="fila" style="gap:6px;align-self:flex-end">
+              <button type="button" class="pequeno" data-mover="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button>
+              <button type="button" class="pequeno" data-mover="1" ${i === lista.length - 1 ? 'disabled' : ''} aria-label="Bajar">↓</button>
+              <button type="button" class="pequeno peligro" data-quitar-politica>Quitar</button>
+            </div>
+          </div>
+          <label>Texto <textarea data-campo="texto" rows="8">${esc(p.texto)}</textarea></label>
+        </div>`).join('')}</div>
+      <div class="fila fin" style="margin-top:12px"><button type="button" class="primario" id="guardar-politicas">Guardar políticas</button></div>`;
+  };
+  // Antes de redibujar se copia lo escrito, para no perderlo al mover o agregar.
+  const leer = () => { lista = $$('.politica-editor', caja).map((d) => ({ titulo: $('[data-campo="titulo"]', d).value, texto: $('[data-campo="texto"]', d).value })); };
+  caja.onclick = (e) => {
+    if (e.target.closest('#agregar-politica')) { leer(); lista.push({ titulo: '', texto: '' }); dibujar(); $$('.politica-editor input', caja).at(-1)?.focus(); return; }
+    const editor = e.target.closest('.politica-editor');
+    const mover = e.target.closest('[data-mover]');
+    if (editor && mover) {
+      leer();
+      const i = Number(editor.dataset.i);
+      const j = i + Number(mover.dataset.mover);
+      [lista[i], lista[j]] = [lista[j], lista[i]];
+      dibujar();
+      return;
+    }
+    if (editor && e.target.closest('[data-quitar-politica]')) {
+      leer();
+      const i = Number(editor.dataset.i);
+      if (!confirm(`¿Quitar la política «${lista[i].titulo || 'sin título'}»? Se borra al guardar.`)) return;
+      lista.splice(i, 1);
+      dibujar();
+      return;
+    }
+    if (e.target.closest('#guardar-politicas')) {
+      leer();
+      if (lista.some((p) => !p.titulo.trim())) { avisar('Cada política necesita un título.', 'error'); return; }
+      intentar(async () => {
+        lista = await api('/api/configuracion/politicas', { metodo: 'PUT', datos: lista });
+        dibujar();
+        avisar('Políticas guardadas');
+      });
+    }
+  };
+  dibujar();
 }
 
 // ---------- Portada del catalogo (dentro de Configuracion) ----------
@@ -2136,43 +2232,13 @@ function formularioPromocion(p, productos, orden = 1) {
   });
 }
 
-/** "Nuestras categorias mas buscadas": hasta 3 categorias, cada una con su foto. */
-async function categoriasDestacadas() {
-  const cats = await api('/api/categorias');
-  const destacadas = cats.filter((c) => c.destacada).length;
-  $('#config-destacadas').innerHTML = `
-    <h2>Categorías más buscadas</h2>
-    <p class="suave">Elige hasta 3 (van ${destacadas}). Si una no tiene foto propia, el catálogo usa la foto de uno de sus productos.</p>
-    ${cats.length ? `<div class="tabla-contenedor"><table>
-      <thead><tr><th>Categoría</th><th>Destacada</th><th>Foto</th><th></th></tr></thead>
-      <tbody>${cats.map((c) => `<tr>
-        <td><strong>${esc(c.nombre)}</strong></td>
-        <td><label class="check"><input type="checkbox" data-destacar="${c.id}" ${c.destacada ? 'checked' : ''} ${!c.destacada && destacadas >= 3 ? 'disabled' : ''}> Mostrar</label></td>
-        <td>${c.imagenId ? `<img class="miniatura" src="${imagenCatalogo(c.imagenId)}" alt="">` : '<span class="suave">La de un producto</span>'}</td>
-        <td><div class="fila" style="gap:6px;flex-wrap:nowrap">
-          <label class="boton pequeno" style="cursor:pointer">${c.imagenId ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-foto-cat="${c.id}" hidden></label>
-          ${c.imagenId ? `<button type="button" class="pequeno" data-quitar-foto-cat="${c.id}">Quitar foto</button>` : ''}</div></td>
-      </tr>`).join('')}</tbody></table></div>`
-      : '<p class="vacio">Aún no tienes categorías. Créalas en Inventario → Categorías.</p>'}`;
-  $$('[data-destacar]').forEach((ch) => ch.addEventListener('change', () => intentar(async () => {
-    try {
-      await api(`/api/categorias/${ch.dataset.destacar}/destacada`, { metodo: 'PUT', datos: { destacada: ch.checked } });
-    } finally {
-      categoriasDestacadas();
-    }
-  })));
-  $$('[data-foto-cat]').forEach((input) => input.addEventListener('change', () => intentar(async () => {
-    if (!input.files.length) return;
-    await api(`/api/categorias/${input.dataset.fotoCat}/imagen`, { metodo: 'POST', formulario: await formularioFotos(input.files, 'archivo') });
-    avisar('Foto de la categoría guardada');
-    categoriasDestacadas();
-  })));
-  $$('[data-quitar-foto-cat]').forEach((b) => b.addEventListener('click', () => intentar(async () => {
-    await api(`/api/categorias/${b.dataset.quitarFotoCat}/imagen`, { metodo: 'DELETE' });
-    categoriasDestacadas();
-  })));
-}
-
 // ---------- Inicio ----------
-api('/api/configuracion').then((c) => { negocio = c; }).catch(() => {});
+// Marca del negocio: color, icono y logos del panel.
+api('/api/configuracion').then((c) => {
+  negocio = c;
+  aplicarColorMarca(c.colorPrincipal);
+  aplicarIconoMarca(c.iconoUrl);
+  pintarLogosMarca(c);
+  document.title = 'BeautyStock · ' + c.nombreNegocio;
+}).catch(() => {});
 navegar();

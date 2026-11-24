@@ -15,7 +15,8 @@ public class Configuracion {
     @Id
     private Long id = 1L;
 
-    public static final String NOMBRE_INICIAL = "Vivanta Colección";
+    /** Nombre con que arranca un negocio nuevo (variable NEGOCIO_NOMBRE; se cambia en Configuracion). */
+    public static final String NOMBRE_INICIAL = "Mi negocio";
 
     private String nombreNegocio = NOMBRE_INICIAL;
     private String telefono;
@@ -54,6 +55,21 @@ public class Configuracion {
     private boolean reciboMostrarDireccion = true;
     private boolean reciboMostrarTelefono = true;
     private boolean reciboMostrarCliente = true;
+
+    // ---------- Marca: lo que hace que el catalogo y el admin se vean de este negocio ----------
+
+    /** Frase de la marca (encabezado del catalogo, pie y al compartir). */
+    private String frase;
+    /** Color principal (#RRGGBB). De el salen los demas tonos del catalogo y del admin. */
+    private String colorPrincipal;
+    /** Logo para fondo claro cuando no se subio uno (el de Vivanta viene en /img). */
+    private String logoUrl;
+    /** Logo blanco con fondo transparente, para el encabezado y el menu del catalogo. */
+    private String logoBlancoUrl;
+    private String logoBlancoPublicId;
+    /** Icono cuadrado: pestaña del navegador y productos sin foto. */
+    private String iconoUrl;
+    private String iconoPublicId;
 
     private String logoContentType;
 
@@ -108,6 +124,25 @@ public class Configuracion {
     public void setReciboMostrarTelefono(boolean v) { this.reciboMostrarTelefono = v; }
     public boolean isReciboMostrarCliente() { return reciboMostrarCliente; }
     public void setReciboMostrarCliente(boolean v) { this.reciboMostrarCliente = v; }
+    public String getFrase() { return frase; }
+    public void setFrase(String v) { this.frase = v; }
+    public String getColorPrincipal() { return colorPrincipal; }
+    public void setColorPrincipal(String v) { this.colorPrincipal = v; }
+    public String getLogoUrl() { return logoUrl; }
+    public void setLogoUrl(String v) { this.logoUrl = v; }
+    public String getLogoBlancoUrl() { return logoBlancoUrl; }
+    public String getLogoBlancoPublicId() { return logoBlancoPublicId; }
+    public void setLogoBlanco(String url, String publicId) { this.logoBlancoUrl = url; this.logoBlancoPublicId = publicId; }
+    public String getIconoUrl() { return iconoUrl; }
+    public String getIconoPublicId() { return iconoPublicId; }
+    public void setIcono(String url, String publicId) { this.iconoUrl = url; this.iconoPublicId = publicId; }
+
+    /** Logo para fondo claro que se muestra: el subido (guardado en la base) o el que viene por defecto. */
+    public String logoParaMostrar() {
+        // ?v= cambia cuando cambia el logo, asi el navegador no muestra el anterior guardado en cache.
+        return logoContentType != null ? "/api/public/logo?v=" + (logo != null ? logo.length : 0) : logoUrl;
+    }
+
     public String getLogoContentType() { return logoContentType; }
     public void setLogoContentType(String v) { this.logoContentType = v; }
     public byte[] getLogo() { return logo; }

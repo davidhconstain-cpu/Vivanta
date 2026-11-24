@@ -2,6 +2,7 @@ package com.vivanet.beautystock.web;
 
 import java.io.IOException;
 import java.security.Principal;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.MediaType;
@@ -17,6 +18,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.vivanet.beautystock.dto.Dtos.CambiarClaveRequest;
 import com.vivanet.beautystock.dto.Dtos.ConfiguracionDto;
+import com.vivanet.beautystock.dto.Dtos.MarcaDto;
+import com.vivanet.beautystock.dto.Dtos.PoliticaDto;
 import com.vivanet.beautystock.dto.Dtos.PanelDto;
 import com.vivanet.beautystock.entity.Configuracion;
 import com.vivanet.beautystock.service.AdministradorService;
@@ -85,6 +88,34 @@ public class ConfiguracionController {
     public ResponseEntity<Void> logo(@RequestParam("archivo") MultipartFile archivo) throws IOException {
         servicio.guardarLogo(archivo);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(path = "/api/configuracion/logo-blanco", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Void> logoBlanco(@RequestParam("archivo") MultipartFile archivo) throws IOException {
+        servicio.guardarLogoBlanco(archivo);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(path = "/api/configuracion/icono", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Void> icono(@RequestParam("archivo") MultipartFile archivo) throws IOException {
+        servicio.guardarIcono(archivo);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping({ "/api/configuracion/politicas", "/api/public/politicas" })
+    public List<PoliticaDto> politicas() {
+        return servicio.politicas();
+    }
+
+    @PutMapping("/api/configuracion/politicas")
+    public List<PoliticaDto> guardarPoliticas(@RequestBody List<PoliticaDto> lista) {
+        return servicio.guardarPoliticas(lista);
+    }
+
+    /** Nombre, frase, color y logos del negocio (para el inicio de sesion y las paginas de error). */
+    @GetMapping("/api/public/marca")
+    public MarcaDto marca() {
+        return servicio.marca();
     }
 
     @GetMapping("/api/public/logo")

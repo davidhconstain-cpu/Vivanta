@@ -28,7 +28,7 @@ public class SecurityConfig {
     SecurityFilterChain seguridad(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(acceso -> acceso
-                        .requestMatchers("/catalogo/**", "/api/public/**", "/css/**", "/img/**", "/login.html",
+                        .requestMatchers("/catalogo/**", "/api/public/**", "/css/**", "/img/**", "/js/**", "/login.html",
                                 "/favicon.ico", "/error")
                         .permitAll()
                         .anyRequest().authenticated())

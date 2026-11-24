@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BeautyStock · Vivanta Colección</title>
-  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <title>BeautyStock</title>
+  <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
@@ -186,13 +186,23 @@
       .tabla-contenedor td.fila::after { display: none; }
       .tabla-contenedor .pie-tabla { border: 0; }
     }
+    /* Configuración: logos de la marca y editor de políticas */
+    .logos-marca { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+    .logo-marca { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--borde); border-radius: var(--radio-control); }
+    .logo-marca p { margin: 0; font-size: 13px; }
+    .vista-logo { height: 110px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--superficie-2); overflow: hidden; }
+    .vista-logo.sobre-color { background: var(--marca); }
+    .vista-logo img { max-width: 90%; max-height: 90px; object-fit: contain; }
+    .lista-politicas { display: flex; flex-direction: column; gap: 14px; }
+    .politica-editor { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--borde); border-radius: var(--radio-control); background: var(--superficie-2); }
+    .politica-editor textarea { min-height: 160px; font-size: 14px; }
   </style>
 </head>
 <body>
   <div class="app" id="app">
     <div class="fondo-menu" id="fondo-menu"></div>
     <aside class="lateral" aria-label="Menú principal">
-      <img class="logo" src="/img/logo-vivanta.png" alt="Vivanta Colección" width="176" height="73">
+      <img class="logo" data-logo-marca alt="" width="176" height="73" hidden>
       <nav id="menu">
         <a href="#panel" data-vista="panel"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Panel principal</a>
         <a href="#ventas" data-vista="ventas"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>Ventas</a>
@@ -214,7 +224,7 @@
     <div>
       <div class="barra-movil">
         <button type="button" class="icono" id="abrir-menu" aria-label="Abrir menú"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-        <img class="logo" src="/img/logo-vivanta.png" alt="Vivanta Colección" width="110" height="46">
+        <img class="logo" data-logo-marca alt="" width="110" height="46" hidden>
         <span style="width:40px"></span>
       </div>
       <main class="contenido">
@@ -224,6 +234,7 @@
   </div>
   <div id="avisos" aria-live="polite"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <script src="/js/marca.js"></script>
   <script src="/admin/app.js"></script>
 </body>
 </html>

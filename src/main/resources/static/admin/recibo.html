@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Recibo · Vivanta Colección</title>
-  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <title>Recibo</title>
+  <link rel="icon" href="data:,">
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/estilos.css">
   <style>
     /* El recibo siempre se imprime en claro */
-    :root, :root[data-theme] { color-scheme: light; --fondo: #F2F0EB; --superficie: #fff; --texto: #3A2A2E; --texto-suave: #6E5A5F; --borde: #E6DFD8; --linea: #EFE8E1; --principal: #B04856; --marca: #C65360; --rosa: #F3D8D8; --superficie-2: #FAF7F4; }
+    :root, :root[data-theme] { color-scheme: light; --fondo: #F2F0EB; --superficie: #fff; --texto: #3A2A2E; --texto-suave: #6E5A5F; --borde: #E6DFD8; --linea: #EFE8E1; --principal: var(--m-b04856, #B04856); --marca: var(--m-c65360, #C65360); --rosa: var(--m-f3d8d8, #F3D8D8); --superficie-2: #FAF7F4; }
     .logo { background: none !important; padding: 0 !important; }
     body { background: var(--fondo); padding: 16px; }
     .recibo { max-width: 720px; margin: 0 auto; background: #fff; padding: 2em; border-radius: 14px; box-shadow: var(--sombra); border-top: 8px solid var(--principal); }
@@ -33,6 +33,7 @@
 <body>
   <div class="acciones"><button onclick="window.close()">Cerrar</button><button class="primario" onclick="window.print()">Imprimir / Guardar PDF</button></div>
   <div class="recibo" id="recibo"><p class="suave">Cargando…</p></div>
+  <script src="/js/marca.js"></script>
   <script>
     const cop = (n) => '$' + Math.round(n || 0).toLocaleString('es-CO');
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,11 +45,13 @@
       if (!vr.ok || !cr.ok) { document.getElementById('recibo').textContent = 'No se pudo cargar el recibo.'; return; }
       const v = await vr.json();
       const c = await cr.json();
+      aplicarColorMarca(c.colorPrincipal);
+      aplicarIconoMarca(c.iconoUrl);
       document.title = 'Recibo ' + v.numero;
       document.getElementById('recibo').innerHTML = `
         ${v.estado === 'ANULADA' ? '<div class="anulada">VENTA ANULADA — ' + esc(v.motivoAnulacion) + '</div>' : ''}
         <div class="encabezado">
-          ${c.reciboMostrarLogo ? `<img class="logo" src="${c.tieneLogo ? '/api/public/logo' : '/img/logo-vivanta.png'}" alt="${esc(c.nombreNegocio)}">` : ''}
+          ${c.reciboMostrarLogo && c.logoUrl ? `<img class="logo" src="${esc(c.logoUrl)}" alt="${esc(c.nombreNegocio)}">` : ''}
           <div class="datos">
             <h1 class="marca" style="margin:0;font-size:1.8rem">${esc(c.nombreNegocio)}</h1>
             ${c.reciboMostrarDireccion && c.direccion ? esc(c.direccion) + '<br>' : ''}

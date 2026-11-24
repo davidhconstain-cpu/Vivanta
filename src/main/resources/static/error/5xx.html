@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Algo salió mal · Vivanta Colección</title>
+  <title>Algo salió mal</title>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/estilos.css">
   <style>
@@ -15,12 +15,14 @@
 </head>
 <body>
   <main class="caja tarjeta">
-    <img class="logo" src="/img/logo-vivanta.png" alt="Vivanta Colección" style="width:180px;margin:0 auto 8px">
+    <img class="logo" data-logo-marca alt="" style="width:180px;margin:0 auto 8px" hidden>
     <p>Algo salió mal de nuestro lado. Espera un momento y vuelve a intentarlo.</p>
     <div class="fila">
       <a class="boton primario" href="javascript:location.reload()">Reintentar</a>
       <a class="boton" href="/catalogo/">Ver catálogo</a>
     </div>
   </main>
+  <script src="/js/marca.js"></script>
+  <script>cargarMarca();</script>
 </body>
 </html>

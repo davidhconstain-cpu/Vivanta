@@ -4,11 +4,12 @@
    Fuentes: Cormorant Garamond (titulos y cifras) y Jost (texto). */
 
 :root {
-  --marca: #C65360;
-  --principal: #B04856;
-  --principal-hover: #8E3541;
+  /* Los tonos de la marca salen del color principal del negocio (ver /js/marca.js). */
+  --marca: var(--m-c65360, #C65360);
+  --principal: var(--m-b04856, #B04856);
+  --principal-hover: var(--m-8e3541, #8E3541);
   --sobre-principal: #ffffff;
-  --rosa: #F3D8D8;
+  --rosa: var(--m-f3d8d8, #F3D8D8);
   --amarillo: #FFFBC3;
   --beige: #D6D4AD;
   --fucsia: #C653A5;
@@ -37,11 +38,11 @@
 
 
 :root[data-theme="dark"] {
-  --marca: #E07784;
-  --principal: #E07784;
-  --principal-hover: #EA8D98;
+  --marca: var(--m-e07784, #E07784);
+  --principal: var(--m-e07784, #E07784);
+  --principal-hover: var(--m-ea8d98, #EA8D98);
   --sobre-principal: #24181B;
-  --rosa: #4A2F35;
+  --rosa: var(--m-4a2f35, #4A2F35);
   --amarillo: #3F3A1C;
   --fondo: #1C1517;
   --superficie: #271E21;
@@ -249,3 +250,7 @@ tr.inactivo td { opacity: .55; }
 
 /* Precio de oferta en el admin */
 .precio-oferta { color: var(--principal); }
+
+/* Nombre del negocio escrito, cuando todavía no tiene logo (lo pone /js/marca.js) */
+.logo-nombre { display: block; font: 600 1.7rem/1.1 var(--fuente-marca); color: var(--marca); text-align: center; }
+.logo-nombre[hidden] { display: none; }

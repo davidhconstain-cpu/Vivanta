@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Página no encontrada · Vivanta Colección</title>
+  <title>Página no encontrada</title>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/estilos.css">
   <style>
@@ -17,12 +17,14 @@
 <body>
   <main class="caja tarjeta">
     <p class="codigo">404</p>
-    <img class="logo" src="/img/logo-vivanta.png" alt="Vivanta Colección" style="width:180px;margin:0 auto 8px">
+    <img class="logo" data-logo-marca alt="" style="width:180px;margin:0 auto 8px" hidden>
     <p>No encontramos esta página. Puede que el enlace esté incompleto o haya cambiado.</p>
     <div class="fila">
       <a class="boton primario" href="/catalogo/">Ver catálogo</a>
       <a class="boton" href="/admin/">Administración</a>
     </div>
   </main>
+  <script src="/js/marca.js"></script>
+  <script>cargarMarca();</script>
 </body>
 </html>

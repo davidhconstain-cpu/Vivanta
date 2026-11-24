@@ -1,5 +1,5 @@
 // =====================================================================
-// Catalogo publico de Vivanta Coleccion
+// Catalogo publico del negocio
 // Dos pantallas: la lista de productos (#) y "Tu pedido" (#pedido).
 // El pedido se envia por WhatsApp y queda registrado como "pendiente".
 // El esqueleto fijo (encabezado, buscador, menu, barra, WhatsApp) esta en
@@ -12,7 +12,7 @@ const cop = (n) => '$' + Math.round(n || 0).toLocaleString('es-CO');
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const telWa = (t) => { const d = String(t || '').replace(/\D/g, ''); return d.length === 10 ? '57' + d : d; };
 const normalizar = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const foto = (p) => p.imagenes.length ? `/api/public/imagenes/${p.imagenes[0]}` : '/img/isotipo-vivanta.png';
+const foto = (p) => p.imagenes.length ? `/api/public/imagenes/${p.imagenes[0]}` : fotoPorDefecto();
 const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -87,14 +87,14 @@ async function iniciar() {
   catalogo.productos.forEach((p) => { p.imagenes = p.imagenes || []; });
   const n = catalogo.negocio;
   document.title = 'Catálogo · ' + n.nombreNegocio;
-  // El encabezado siempre usa el logo blanco; el logo subido por la duena va solo en el menu.
-  if (n.tieneLogo) $('#menu-logo').src = '/api/public/logo';
+  aplicarMarcaCatalogo(n);
   if (n.envioGratisDesde > 0) {
     $('#anuncio').innerHTML = `<span class="spark">✦</span><span>Envío gratis en compras desde</span><strong>${cop(n.envioGratisDesde)}</strong><span class="spark">✦</span>`;
     $('#anuncio').hidden = false;
   }
   dibujarPie(n);
   dibujarMenu(n);
+  cargarPoliticas(n);
   prepararBuscador();
   prepararFiltros();
   prepararWhatsapp(n);
@@ -139,13 +139,83 @@ function mantenimiento() {
   </div></div>`;
 }
 
-const FRASE = 'Un universo de belleza por descubrir.';
 const OFERTAS = '__ofertas__';
 const SETS = '__sets__';
 /** Enlace de WhatsApp con un mensaje ya escrito (para "Información de compra" y el boton flotante). */
 const enlaceWhatsapp = (n, texto) => n.whatsapp ? `https://wa.me/${telWa(n.whatsapp)}?text=${encodeURIComponent(texto)}` : '';
 const categoriasDelCatalogo = () => [...new Set(catalogo.productos.map((p) => p.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 const marcasDelCatalogo = () => [...new Set(catalogo.productos.map((p) => p.marca).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+
+// ---------- Marca del negocio ----------
+
+/** Foto para productos sin foto: el icono del negocio o una silueta neutra. */
+const fotoPorDefecto = () => catalogo?.negocio?.iconoUrl || '/img/sin-foto.svg';
+
+/**
+ * Color, icono, frase en arco y logos del negocio. Si no hay logo blanco,
+ * el encabezado muestra el nombre escrito (asi un negocio nuevo se ve bien antes de subir su logo).
+ */
+function aplicarMarcaCatalogo(n) {
+  aplicarColorMarca(n.colorPrincipal);
+  aplicarIconoMarca(n.iconoUrl);
+  const frase = (n.frase || '').trim();
+  $('#frase-arco').toggleAttribute('hidden', !frase);   // en un <svg> la propiedad .hidden no existe
+  $('#frase-arco').setAttribute('aria-label', frase);
+  $('#frase-texto').textContent = frase;
+  const logos = [['#logo-cabeza', '#nombre-cabeza'], ['#menu-logo', '#menu-nombre']];
+  for (const [img, texto] of logos) {
+    $(img).hidden = !n.logoBlancoUrl;
+    if (n.logoBlancoUrl) { $(img).src = n.logoBlancoUrl; $(img).alt = n.nombreNegocio; }
+    $(texto).hidden = Boolean(n.logoBlancoUrl);
+    $(texto).textContent = n.nombreNegocio;
+  }
+}
+
+/**
+ * Convierte el texto de una politica en HTML. Formato sencillo (el mismo del admin):
+ * "1. Titulo" = subtitulo, "## Texto" = subtitulo menor, "* algo" = viñeta, linea en blanco = otro parrafo.
+ * Todo se escapa primero; los correos se vuelven enlaces.
+ */
+function politicaHtml(texto) {
+  // Correos -> mailto; "WhatsApp: 313 648 6460" -> enlace a WhatsApp (numero de Colombia de 10 digitos).
+  const enlazar = (t) => esc(t)
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, (c) => `<a href="mailto:${c}">${c}</a>`)
+    .replace(/(WhatsApp:\s*)(3\d{2}[ .-]?\d{3}[ .-]?\d{4})/gi,
+      (_, a, n) => `${a}<a href="https://wa.me/57${n.replace(/\D/g, '')}" target="_blank" rel="noopener">${n}</a>`);
+  return String(texto || '').replace(/\r/g, '').split(/\n\s*\n/).map((parrafo) => {
+    const filas = parrafo.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!filas.length) return '';
+    if (filas.every((l) => /^[*-]\s/.test(l))) return '<ul>' + filas.map((l) => '<li>' + enlazar(l.slice(2)) + '</li>').join('') + '</ul>';
+    if (filas.length === 1 && /^\d+\.\s/.test(filas[0])) {
+      // "1. ENVÍOS NACIONALES" en mayúsculas sostenidas se muestra como "1. Envíos nacionales".
+      const t = filas[0] === filas[0].toLocaleUpperCase('es')
+        ? filas[0].toLocaleLowerCase('es').replace(/^(\d+\.\s*)(\p{L})/u, (_, a, b) => a + b.toLocaleUpperCase('es'))
+        : filas[0];
+      return '<h4>' + esc(t) + '</h4>';
+    }
+    if (filas.length === 1 && filas[0].startsWith('## ')) return '<h5>' + esc(filas[0].slice(3)) + '</h5>';
+    return '<p>' + filas.map(enlazar).join('<br>') + '</p>';
+  }).join('');
+}
+
+/** Politicas al final del catalogo: cada una cerrada; se abre con la flechita. Sin politicas, no se muestra. */
+async function cargarPoliticas(n) {
+  let lista = [];
+  try { lista = await (await fetch('/api/public/politicas')).json(); } catch { return; }
+  if (!Array.isArray(lista) || !lista.length) return;
+  const corto = n.nombreNegocio.replace(/\s+Colecci[oó]n$/i, '');
+  $('#politicas').innerHTML = `<div class="politicas-caja">
+      <h2 id="politicas-titulo">Políticas de ${esc(corto)}</h2>
+      <p class="politicas-intro">Conoce las condiciones de compra, envíos, cambios y el manejo de tus datos.</p>
+      ${lista.map((p, i) => `<details class="politica" id="politica-${i}" data-titulo="${esc(normalizar(p.titulo))}">
+        <summary><span>${esc(p.titulo)}</span></summary>
+        <div class="politica-texto">${politicaHtml(p.texto)}</div>
+      </details>`).join('')}
+    </div>`;
+  $('#politicas').hidden = false;
+  // Los enlaces a las politicas (menu, pie y la autorizacion del pedido) solo se ven si hay politicas.
+  document.body.classList.add('con-politicas');
+}
 
 // ---------- Pie y menu lateral ----------
 
@@ -161,7 +231,7 @@ function dibujarPie(n) {
   ].filter(Boolean);
   $('#pie').innerHTML = `
     <div class="footer-logo">${esc(n.nombreNegocio.replace(/\s+Colecci[oó]n$/i, ''))}</div>
-    <p>${FRASE}</p>
+    <p>${esc(n.frase || '')}</p>
     ${n.horarios || n.direccion || n.telefono ? `<p class="pie-datos">${[n.horarios, n.direccion, n.telefono && 'Tel. ' + n.telefono].filter(Boolean).map(esc).join('<br>')}</p>` : ''}
     <section class="social-section" id="contactos" aria-label="Redes sociales">
       <h2>Síguenos en nuestras redes sociales</h2>
@@ -178,7 +248,7 @@ function dibujarPie(n) {
     <div class="copyright">© ${new Date().getFullYear()} ${esc(n.nombreNegocio)}. Todos los derechos reservados.</div>`;
   // Compartir: el menu del telefono; si no existe, copiar el enlace; si tampoco, abrir WhatsApp.
   $('#compartir').addEventListener('click', async () => {
-    const datos = { title: n.nombreNegocio, text: FRASE, url: location.origin + '/catalogo/' };
+    const datos = { title: n.nombreNegocio, text: n.frase || n.nombreNegocio, url: location.origin + '/catalogo/' };
     try {
       if (navigator.share) await navigator.share(datos);
       else { await navigator.clipboard.writeText(datos.url); avisar('Enlace del catálogo copiado'); }
@@ -714,8 +784,10 @@ document.addEventListener('click', (e) => {
 });
 
 /** Abre una politica (o solo baja a la seccion si no se dice cual) y la muestra en pantalla. */
-function verPolitica(id) {
-  const detalle = id && $('#politica-' + id);
+/** clave = una palabra del titulo, sin tildes ("terminos", "privacidad"). Vacia = solo bajar a la seccion. */
+function verPolitica(clave) {
+  if ($('#politicas').hidden) return;
+  const detalle = clave && $$('#politicas .politica').find((d) => d.dataset.titulo.includes(clave));
   if (detalle) detalle.open = true;
   (detalle || $('#politicas')).scrollIntoView({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'start' });
 }
@@ -756,7 +828,7 @@ function verDetalle(p) {
         ${p.precioAntes ? `<p class="vigencia" style="margin:0">Oferta −${descuento(p)} %${p.ofertaHasta ? ' · hasta el ' + esc(fechaLarga(p.ofertaHasta)) : ''}</p>`
           : p.combo && antes ? `<p class="vigencia" style="margin:0">Ahorras ${cop(antes - p.precio)} comprando el set</p>` : ''}
         ${p.combo && p.productosDelSet?.length ? `<div class="incluye-set"><h3>Este set incluye</h3><ul>${p.productosDelSet.map((c) => `<li>
-            <img src="${c.imagenId ? '/api/public/imagenes/' + esc(c.imagenId) : '/img/isotipo-vivanta.png'}" alt="" loading="lazy">
+            <img src="${c.imagenId ? '/api/public/imagenes/' + esc(c.imagenId) : fotoPorDefecto()}" alt="" loading="lazy">
             <div><strong>${c.cantidad > 1 ? esc(c.cantidad) + ' × ' : ''}${esc(c.nombre)}</strong><span>Precio suelto ${cop(c.precio)}</span></div></li>`).join('')}</ul></div>` : ''}
         ${p.descripcion ? `<p class="detalle-descripcion">${esc(p.descripcion)}</p>` : ''}
         ${quedan > 0 ? `<div class="detalle-compra">
@@ -927,7 +999,7 @@ function prepararWhatsapp(n) {
   if (!n.whatsapp) return;
   const caja = $('#waFloat');
   const boton = $('.wa-btn', caja);
-  const abrir = () => window.open(enlaceWhatsapp(n, 'Hola, vengo del catálogo de Vivanta y necesito ayuda.'), '_blank', 'noopener');
+  const abrir = () => window.open(enlaceWhatsapp(n, `Hola, vengo del catálogo de ${n.nombreNegocio} y necesito ayuda.`), '_blank', 'noopener');
   let inicioX, inicioY, cajaX, cajaY, movido = false, presionado = false;
   // .left pone el globo de texto del otro lado cuando el boton queda a la izquierda.
   const marcarLado = () => {

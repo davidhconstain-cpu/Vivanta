@@ -47,7 +47,7 @@ public class ReporteController {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename("reporte-vivanta-" + desde + "-al-" + hasta + ".xlsx").build().toString())
+                        .filename("reporte-" + desde + "-al-" + hasta + ".xlsx").build().toString())
                 .body(archivo);
     }
 }

@@ -17,6 +17,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 /**
  * Objetos que viajan entre el navegador y el servidor (JSON).
@@ -220,12 +222,26 @@ public final class Dtos {
             boolean reciboMostrarCliente, boolean tieneLogo,
             @Min(0) long metaVentasMes, @Min(0) long metaUtilidadMes,
             /** Domicilio gratis desde este valor del pedido (0 = nunca). */
-            @Min(0) long envioGratisDesde) {
+            @Min(0) long envioGratisDesde,
+            /** Marca: frase y color se editan aqui; los logos se suben aparte (solo lectura). */
+            @Size(max = 120, message = "debe tener máximo 120 caracteres") String frase,
+            @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "debe ser un color como #C65360") String colorPrincipal,
+            String logoUrl, String logoBlancoUrl, String iconoUrl) {
+    }
+
+    /** Lo que identifica al negocio (login, paginas de error, encabezado del admin). Es publico. */
+    public record MarcaDto(String nombreNegocio, String frase, String colorPrincipal, String logoUrl,
+            String logoBlancoUrl, String iconoUrl) {
+    }
+
+    public record PoliticaDto(@NotBlank(message = "es obligatorio") @Size(max = 150, message = "debe tener máximo 150 caracteres") String titulo,
+            @Size(max = 30000, message = "es demasiado largo") String texto) {
     }
 
     public record NegocioPublicoDto(String nombreNegocio, String telefono, String whatsapp, String direccion,
             String correo, String horarios, String instagram, String facebook, String tiktok,
-            long costoDomicilio, boolean tieneLogo, long envioGratisDesde) {
+            long costoDomicilio, boolean tieneLogo, long envioGratisDesde,
+            String frase, String colorPrincipal, String logoUrl, String logoBlancoUrl, String iconoUrl) {
     }
 
     public record ProductoCatalogoDto(Long id, String nombre, String marca, String categoria, String descripcion,

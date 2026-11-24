@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ingresar · BeautyStock</title>
-  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
@@ -23,7 +23,7 @@
 </head>
 <body>
   <main class="acceso tarjeta">
-    <img class="logo" src="/img/logo-vivanta.png" alt="Vivanta Colección" width="200" height="83">
+    <img class="logo" data-logo-marca alt="" width="200" height="83" hidden>
     <p class="sub">BeautyStock · Administración</p>
     <div id="mensaje"></div>
     <form method="post" action="/login">
@@ -32,7 +32,9 @@
       <button class="primario" type="submit" style="min-height:50px">Ingresar</button>
     </form>
   </main>
+  <script src="/js/marca.js"></script>
   <script>
+    cargarMarca().then((m) => { if (m) document.title = 'Ingresar · ' + m.nombreNegocio; });
     const params = new URLSearchParams(location.search);
     const caja = document.getElementById('mensaje');
     if (params.has('error')) caja.innerHTML = '<p class="mensaje error">Usuario o contraseña incorrectos.</p>';
