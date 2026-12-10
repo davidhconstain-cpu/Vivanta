@@ -71,6 +71,20 @@ async function api(url, { metodo = 'GET', datos, formulario } = {}) {
   return cuerpo;
 }
 
+/** Descarga un archivo de la API (Excel, plantillas) con el nombre indicado. */
+function descargarArchivo(url, nombre) {
+  return intentar(async () => {
+    const respuesta = await fetch(url);
+    if (respuesta.status === 401) { location.href = '/login.html?expiro'; return; }
+    if (!respuesta.ok) throw new Error((await respuesta.json().catch(() => ({}))).mensaje || 'No se pudo descargar el archivo.');
+    const enlace = document.createElement('a');
+    enlace.href = URL.createObjectURL(await respuesta.blob());
+    enlace.download = nombre;
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(enlace.href), 10000);
+  });
+}
+
 function avisar(texto, tipo = '') {
   const caja = document.createElement('div');
   caja.className = 'aviso ' + tipo;
@@ -917,6 +931,16 @@ async function compras() {
         </form>
       </section>
       <aside class="lateral-derecho">
+        <section class="tarjeta archivo-compra">
+          <h2 style="margin:0 0 4px">Cargar desde archivo</h2>
+          <p class="suave" style="font-size:13px;margin:0 0 12px">Llena la plantilla con código y cantidad, súbela y el formulario se llena solo. Revisas y registras como siempre.</p>
+          <div class="fila" style="flex-wrap:wrap;gap:8px">
+            <button type="button" class="contorno pequeno" id="bajar-plantilla">Descargar plantilla</button>
+            <button type="button" class="contorno pequeno" id="bajar-productos">Lista de productos</button>
+          </div>
+          <label class="boton primario ancho-total" style="margin-top:12px;cursor:pointer">Subir archivo
+            <input type="file" id="subir-compra" accept=".xlsx,.csv" hidden ${productosLista.length ? '' : 'disabled'}></label>
+        </section>
         <section class="tarjeta">
           <div class="fila" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Compras recientes</h2>
             <label class="check" style="font-size:.85rem"><input type="checkbox" id="solo-pendientes"> Por pagar</label></div>
@@ -973,6 +997,40 @@ async function compras() {
   if (base) base.items.filter((i) => productosLista.some((p) => p.id === i.productoId)).forEach((i) => agregar(i));
   if (!$$('.linea', lineas).length) agregar();
   refrescar();
+
+  $('#bajar-plantilla').addEventListener('click', () => descargarArchivo('/api/compras/plantilla', 'plantilla-compra.xlsx'));
+  $('#bajar-productos').addEventListener('click', () => descargarArchivo('/api/compras/productos-excel', 'lista-de-productos.xlsx'));
+  $('#subir-compra').addEventListener('change', (e) => {
+    const archivo = e.target.files[0];
+    e.target.value = '';
+    if (!archivo) return;
+    const llenas = $$('.linea', lineas).length;
+    if (llenas > 1 && !confirm(`El formulario ya tiene ${llenas} productos. ¿Reemplazarlos por los del archivo?`)) return;
+    intentar(async () => {
+      const envio = new FormData();
+      envio.append('archivo', archivo);
+      const r = await api('/api/compras/leer-archivo', { metodo: 'POST', formulario: envio });
+      const validas = r.lineas.filter((l) => productosLista.some((p) => p.id === l.productoId));
+      if (validas.length) {
+        lineas.innerHTML = '';
+        validas.forEach((l) => agregar(l));
+        refrescar();
+      }
+      const unidades = validas.reduce((s, l) => s + l.cantidad, 0);
+      const valor = validas.reduce((s, l) => s + l.cantidad * l.costoUnitario, 0);
+      const sinCosto = validas.filter((l) => !l.costoDelArchivo).length;
+      abrirModal('Archivo de compra', `
+        ${validas.length ? `<p><strong>${validas.length} producto(s)</strong> · ${unidades} unidades · ${cop(valor)} cargados en el formulario.</p>
+          <p class="suave">Todavía no se ha registrado nada: revisa el formulario, completa proveedor y pago, y pulsa «Registrar compra».</p>
+          ${sinCosto ? `<p class="suave">${sinCosto} producto(s) sin costo en el archivo: se puso su costo actual.</p>` : ''}
+          <div class="tabla-contenedor"><table><thead><tr><th>Fila</th><th>Producto</th><th class="num">Cant.</th><th class="num">Costo</th><th>Descripción</th></tr></thead>
+          <tbody>${validas.map((l) => `<tr><td>${l.fila}</td><td>${esc(l.productoNombre)} <span class="suave">· ${esc(l.codigo)}</span></td>
+            <td class="num">${l.cantidad}</td><td class="num">${cop(l.costoUnitario)}${l.costoDelArchivo ? '' : ' <span class="suave">(actual)</span>'}</td><td>${esc(l.descripcion)}</td></tr>`).join('')}</tbody></table></div>`
+          : '<p><strong>No se cargó ningún producto.</strong> El formulario quedó como estaba.</p>'}
+        ${r.errores.length ? `<div class="aviso-caja" style="margin-top:12px"><strong>${r.errores.length} fila(s) para corregir</strong> (no se cargaron):
+          <ul style="margin:6px 0 0;padding-left:18px">${r.errores.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}`, { grande: true });
+    });
+  });
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();

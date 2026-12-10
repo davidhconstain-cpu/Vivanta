@@ -134,6 +134,15 @@ public final class Dtos {
     public record PagoRequest(@Min(1) long valor, @NotNull MetodoPago metodo) {
     }
 
+    /** Una fila valida del archivo de compra, ya cruzada con el producto registrado. */
+    public record LineaArchivoCompraDto(int fila, Long productoId, String codigo, String productoNombre,
+            int cantidad, long costoUnitario, boolean costoDelArchivo, String descripcion) {
+    }
+
+    /** Resultado de leer el archivo: lo que se puede cargar y lo que hay que corregir (fila y motivo). */
+    public record ArchivoCompraDto(List<LineaArchivoCompraDto> lineas, List<String> errores, int filasLeidas) {
+    }
+
     // ---------- Clientes ----------
 
     public record ClienteRequest(@NotBlank String nombre, String telefono, String direccion,
