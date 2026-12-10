@@ -435,14 +435,14 @@ async function inventario() {
         <a class="boton primario" href="#compras">Registrar compra</a>
       </div>
     </header>
-    <div class="pestanas" role="tablist"><button class="activo" data-pestana="productos">Productos</button><button data-pestana="movimientos">Movimientos</button></div>
+    <div class="pestanas" role="tablist"><button class="activo" data-pestana="productos">Productos</button><button data-pestana="trazabilidad">Trazabilidad</button><button data-pestana="movimientos">Movimientos</button></div>
     <div id="contenido-inventario" style="display:flex;flex-direction:column;gap:20px"></div>`;
   $('#btn-nuevo').addEventListener('click', () => formularioProducto(null, inventario));
   $('#btn-nuevo-set').addEventListener('click', () => intentar(() => formularioSet(null, inventario)));
   $('#btn-categorias').addEventListener('click', () => gestionarCategorias(inventario));
   $$('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
     $$('[data-pestana]').forEach((x) => x.classList.toggle('activo', x === b));
-    intentar(b.dataset.pestana === 'productos' ? listaProductos : movimientos);
+    intentar(b.dataset.pestana === 'productos' ? listaProductos : b.dataset.pestana === 'trazabilidad' ? () => trazabilidad() : movimientos);
   }));
   await listaProductos();
 }
@@ -523,6 +523,7 @@ async function detalleProducto(p) {
         <button type="button" class="pequeno" data-accion="fotos">Fotos (${p.imagenes.length})</button>
         <button type="button" class="pequeno" data-accion="ajustar">Ajustar existencias</button>
         <button type="button" class="pequeno" data-accion="historial">Historial de precios</button>
+        <button type="button" class="pequeno" data-accion="trazabilidad">Trazabilidad (entradas y salidas)</button>
         <button type="button" class="pequeno ${p.activo ? 'peligro' : ''}" data-accion="activo">${p.activo ? 'Desactivar' : 'Activar'}</button>
         ${p.activo ? '' : '<button type="button" class="pequeno peligro" data-accion="eliminar">Eliminar</button>'}
       </div>
@@ -539,6 +540,11 @@ async function detalleProducto(p) {
     fotos: () => gestionarImagenes(p.id, recargar),
     ajustar: () => ajustarInventario(p, recargar),
     historial: () => historialPrecios(p),
+    trazabilidad: () => {
+      $$('[data-pestana]').forEach((x) => x.classList.toggle('activo', x.dataset.pestana === 'trazabilidad'));
+      intentar(() => trazabilidad(p.id));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
     activo: () => intentar(async () => {
       await api(`/api/productos/${p.id}/activo`, { metodo: 'PUT', datos: { activo: !p.activo } });
       avisar(p.activo ? 'Producto desactivado (su historial se conserva)' : 'Producto activado');
@@ -846,6 +852,99 @@ function ajustarInventario(p, recargar) {
 }
 
 const TIPOS_MOV = { COMPRA: 'Compra', VENTA: 'Venta', AJUSTE_ENTRADA: 'Ajuste +', AJUSTE_SALIDA: 'Ajuste −', ANULACION_VENTA: 'Anulación venta', ANULACION_COMPRA: 'Anulación compra' };
+
+/** Producto elegido la ultima vez en Trazabilidad (para volver a la pestana sin elegirlo de nuevo). */
+let trazaProductoId = null;
+
+/** Trazabilidad (kardex) de un producto: cada entrada y salida con su documento y el saldo que quedo. */
+async function trazabilidad(productoId = trazaProductoId) {
+  const todos = (await api('/api/productos')).filter((p) => !p.combo);
+  const etiqueta = (p) => `${p.codigo} · ${p.nombre}${p.activo ? '' : ' (desactivado)'}`;
+  const filtro = { desde: '', hasta: '' };
+  $('#contenido-inventario').innerHTML = `
+    <div class="barra">
+      <label style="flex:1 1 320px;max-width:480px">Producto (escribe nombre o código)
+        <input id="traza-producto" list="traza-lista" placeholder="Ej. P-0001 o labial" autocomplete="off">
+        <datalist id="traza-lista">${todos.map((p) => `<option value="${esc(etiqueta(p))}"></option>`).join('')}</datalist></label>
+      <label>Desde <input type="date" id="traza-desde"></label>
+      <label>Hasta <input type="date" id="traza-hasta"></label>
+      <div class="chips" role="group" aria-label="Periodo">
+        <button type="button" class="chip" data-periodo="todo" aria-pressed="true">Toda la historia</button>
+        <button type="button" class="chip" data-periodo="mes" aria-pressed="false">Este mes</button>
+        <button type="button" class="chip" data-periodo="90" aria-pressed="false">Últimos 90 días</button>
+      </div>
+      <button type="button" id="traza-excel" disabled>Excel</button>
+    </div>
+    <section id="traza-resultado"><p class="suave">Elige un producto para ver todas sus entradas y salidas.</p></section>`;
+
+  const entrada = $('#traza-producto');
+  let actual = todos.find((p) => p.id === productoId) || null;
+  if (actual) entrada.value = etiqueta(actual);
+  const params = () => new URLSearchParams(Object.entries(filtro).filter(([, v]) => v)).toString();
+
+  const cargar = () => intentar(async () => {
+    $('#traza-excel').disabled = !actual;
+    if (!actual) return;
+    trazaProductoId = actual.id;
+    const k = await api(`/api/inventario/${actual.id}/kardex?${params()}`);
+    const descuadre = !filtro.hasta && k.saldoFinal !== k.existenciasActuales;
+    $('#traza-resultado').innerHTML = `
+      <div class="indicadores">
+        <div class="indicador"><span class="titulo">Saldo inicial</span><span class="valor">${k.saldoInicial}</span><span class="detalle">${filtro.desde ? 'unidades al ' + fecha(filtro.desde + 'T00:00') : 'desde el inicio'}</span></div>
+        <div class="indicador rosa"><span class="titulo">Entradas</span><span class="valor">+${k.entradas}</span><span class="detalle">compras, ajustes y devoluciones</span></div>
+        <div class="indicador amarillo"><span class="titulo">Salidas</span><span class="valor">−${k.salidas}</span><span class="detalle">ventas, ajustes y anulaciones</span></div>
+        <div class="indicador"><span class="titulo">Saldo final</span><span class="valor">${k.saldoFinal}</span><span class="detalle">${filtro.hasta ? 'unidades al ' + fecha(filtro.hasta + 'T00:00') : 'existencias hoy: ' + k.existenciasActuales}</span></div>
+      </div>
+      ${descuadre ? `<div class="aviso-caja" style="margin-top:12px">Ojo: la suma de movimientos (${k.saldoFinal}) no coincide con las existencias de los lotes (${k.existenciasActuales}). Puede venir de datos cargados antes de que existiera el historial.</div>` : ''}
+      <div class="tabla-contenedor" style="margin-top:16px"><table>
+        <thead><tr><th>Fecha</th><th>Movimiento</th><th>Documento</th><th>Proveedor / cliente</th><th class="num">Valor unit.</th><th class="num">Entrada</th><th class="num">Salida</th><th class="num">Saldo</th><th>Motivo</th></tr></thead>
+        <tbody>
+          ${filtro.desde ? `<tr class="inactivo"><td colspan="7">Saldo al empezar el periodo</td><td class="num"><strong>${k.saldoInicial}</strong></td><td></td></tr>` : ''}
+          ${k.filas.map((f) => `<tr>
+            <td>${fechaCorta(f.fecha)} ${new Date(f.fecha).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</td>
+            <td>${TIPOS_MOV[f.tipo] || f.tipo}</td>
+            <td>${f.documentoId ? `<button type="button" class="pequeno" data-doc="${f.documento}" data-id="${f.documentoId}">${esc(f.referencia)}</button>` : esc(f.referencia || '—')}</td>
+            <td>${esc(f.tercero || '')}</td>
+            <td class="num">${f.valorUnitario != null ? cop(f.valorUnitario) : ''}</td>
+            <td class="num">${f.entrada ? `<span class="etiqueta ok">+${f.entrada}</span>` : ''}</td>
+            <td class="num">${f.salida ? `<span class="etiqueta neutra">−${f.salida}</span>` : ''}</td>
+            <td class="num"><strong>${f.saldo}</strong></td>
+            <td>${esc(f.motivo || '')}</td></tr>`).join('') || '<tr><td colspan="9" class="vacio">Sin movimientos en este periodo</td></tr>'}
+        </tbody></table></div>
+      <p class="suave" style="font-size:13px">Del más antiguo al más reciente. Pulsa el número de la compra o venta para verla.</p>`;
+    $$('#traza-resultado [data-doc]').forEach((b) => b.addEventListener('click', () =>
+      b.dataset.doc === 'COMPRA' ? intentar(() => verCompra(b.dataset.id, cargar)) : intentar(() => verVenta(b.dataset.id, cargar))));
+  });
+
+  entrada.addEventListener('change', () => {
+    const texto = entrada.value.trim().toLowerCase();
+    actual = todos.find((p) => etiqueta(p).toLowerCase() === texto)
+      || todos.find((p) => p.codigo.toLowerCase() === texto)
+      || (texto ? todos.filter((p) => etiqueta(p).toLowerCase().includes(texto)).at(0) : null) || null;
+    if (actual) entrada.value = etiqueta(actual);
+    else if (texto) $('#traza-resultado').innerHTML = '<p class="suave">No encontré ese producto. Escribe parte del nombre o el código y elígelo de la lista.</p>';
+    cargar();
+  });
+  const marcarPeriodo = (cual) => $$('[data-periodo]').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.periodo === cual)));
+  $$('[data-periodo]').forEach((c) => c.addEventListener('click', () => {
+    const hoy = hoyISO();
+    if (c.dataset.periodo === 'todo') { filtro.desde = ''; filtro.hasta = ''; }
+    if (c.dataset.periodo === 'mes') { filtro.desde = hoy.slice(0, 8) + '01'; filtro.hasta = hoy; }
+    if (c.dataset.periodo === '90') { filtro.desde = new Date(Date.now() - 89 * 86400000).toLocaleDateString('en-CA'); filtro.hasta = hoy; }
+    $('#traza-desde').value = filtro.desde;
+    $('#traza-hasta').value = filtro.hasta;
+    marcarPeriodo(c.dataset.periodo);
+    cargar();
+  }));
+  ['desde', 'hasta'].forEach((campo) => $('#traza-' + campo).addEventListener('change', (e) => {
+    filtro[campo] = e.target.value;
+    marcarPeriodo('');
+    cargar();
+  }));
+  $('#traza-excel').addEventListener('click', () => actual && descargarArchivo(`/api/inventario/${actual.id}/kardex/excel?${params()}`,
+    `trazabilidad-${actual.codigo}.xlsx`));
+  if (actual) cargar(); else entrada.focus();
+}
 
 async function movimientos() {
   const lista = await api('/api/inventario/movimientos');

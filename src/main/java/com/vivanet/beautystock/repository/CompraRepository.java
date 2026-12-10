@@ -1,6 +1,7 @@
 package com.vivanet.beautystock.repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,8 @@ import com.vivanet.beautystock.entity.Compra;
 public interface CompraRepository extends JpaRepository<Compra, Long> {
 
     List<Compra> findAllByOrderByIdDesc();
+
+    List<Compra> findByNumeroIn(Collection<String> numeros);
 
     @Query("select c from Compra c where c.anulada = false and c.total > c.pagado order by c.fechaVencimiento nulls last, c.id")
     List<Compra> pendientesDePago();

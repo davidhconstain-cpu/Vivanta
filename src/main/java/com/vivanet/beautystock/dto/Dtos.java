@@ -98,6 +98,20 @@ public final class Dtos {
             String productoNombre, TipoMovimiento tipo, int cantidad, String referencia, String motivo) {
     }
 
+    /**
+     * Una linea de la trazabilidad (kardex) de un producto: el movimiento, de que documento viene,
+     * con quien (proveedor o cliente), cuantas unidades entraron o salieron y cuantas quedaron.
+     */
+    public record KardexFilaDto(LocalDateTime fecha, TipoMovimiento tipo, String referencia,
+            String documento, Long documentoId, String tercero, Long valorUnitario, String motivo,
+            int entrada, int salida, long saldo) {
+    }
+
+    public record KardexDto(Long productoId, String codigo, String nombre, LocalDate desde, LocalDate hasta,
+            long saldoInicial, long entradas, long salidas, long saldoFinal, long existenciasActuales,
+            List<KardexFilaDto> filas) {
+    }
+
     public record AjusteRequest(@NotNull Long productoId, int cantidad, String motivo) {
     }
 

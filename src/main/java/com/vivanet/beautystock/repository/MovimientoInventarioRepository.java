@@ -11,4 +11,7 @@ public interface MovimientoInventarioRepository extends JpaRepository<Movimiento
     List<MovimientoInventario> findTop200ByOrderByFechaDescIdDesc();
 
     List<MovimientoInventario> findByProductoIdOrderByFechaDescIdDesc(Long productoId);
+
+    /** Todos los movimientos del producto, del mas antiguo al mas reciente (para la trazabilidad). */
+    List<MovimientoInventario> findByProductoIdOrderByFechaAscIdAsc(Long productoId);
 }

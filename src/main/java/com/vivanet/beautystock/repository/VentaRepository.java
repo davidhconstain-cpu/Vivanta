@@ -1,6 +1,7 @@
 package com.vivanet.beautystock.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +15,8 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
     List<Venta> entreFechas(LocalDateTime desde, LocalDateTime hasta);
 
     List<Venta> findTop100ByOrderByIdDesc();
+
+    List<Venta> findByNumeroIn(Collection<String> numeros);
 
     List<Venta> findByClienteIdOrderByIdDesc(Long clienteId);
 
