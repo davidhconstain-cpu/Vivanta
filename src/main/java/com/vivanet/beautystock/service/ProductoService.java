@@ -190,7 +190,7 @@ public class ProductoService {
         }
         if (productos.usos(id) > 0) {
             throw new NegocioException("El producto " + p.getCodigo()
-                    + " tiene compras, ventas, pedidos o movimientos registrados, o está dentro de un set;"
+                    + " tiene compras, ventas, pedidos o movimientos registrados, está dentro de un set o en un pedido en tránsito;"
                     + " no se puede eliminar. Déjalo desactivado.");
         }
         List<String> enNube = imagenes.publicIdsDeProducto(id);

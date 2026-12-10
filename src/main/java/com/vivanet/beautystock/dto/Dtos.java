@@ -13,6 +13,7 @@ import com.vivanet.beautystock.entity.TipoEntrega;
 import com.vivanet.beautystock.entity.TipoMovimiento;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -114,7 +115,9 @@ public final class Dtos {
             @Min(0) long montoPagado,
             MetodoPago metodoPago,
             LocalDate fechaVencimiento,
-            boolean actualizarPrecios) {
+            boolean actualizarPrecios,
+            /** Si se esta recibiendo un pedido en transito: su id (se borra al registrar la compra). */
+            Long transitoId) {
     }
 
     public record CompraItemDto(Long productoId, String productoCodigo, String productoNombre,
@@ -141,6 +144,26 @@ public final class Dtos {
 
     /** Resultado de leer el archivo: lo que se puede cargar y lo que hay que corregir (fila y motivo). */
     public record ArchivoCompraDto(List<LineaArchivoCompraDto> lineas, List<String> errores, int filasLeidas) {
+    }
+
+    // ---------- Compras en transito (pedidos que aun no llegan) ----------
+
+    public record TransitoItemRequest(@NotNull Long productoId, @Min(1) @Max(100000) int cantidad,
+            @Min(0) @Max(1000000000L) long costoUnitario, @Size(max = 200) String descripcion) {
+    }
+
+    public record TransitoRequest(LocalDate fechaPedido, LocalDate fechaEstimada,
+            @Size(max = 150) String proveedor, @Size(max = 500) String nota,
+            @NotEmpty @Size(max = 500) List<@Valid TransitoItemRequest> items) {
+    }
+
+    public record TransitoItemDto(Long productoId, String productoCodigo, String productoNombre,
+            boolean productoActivo, int cantidad, long costoUnitario, long subtotal, String descripcion) {
+    }
+
+    public record TransitoDto(Long id, String numero, LocalDate fechaPedido, LocalDate fechaEstimada,
+            String proveedor, String nota, int unidades, long total, LocalDateTime creadaEn,
+            List<TransitoItemDto> items) {
     }
 
     // ---------- Clientes ----------

@@ -14,7 +14,7 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
 
     List<Producto> findByActivoTrueOrderByNombreAsc();
 
-    /** Veces que el producto aparece en lotes, movimientos, compras, ventas, pedidos o sets. */
+    /** Veces que el producto aparece en lotes, movimientos, compras, ventas, pedidos, sets o pedidos en transito. */
     @Query("""
             select (select count(l) from Lote l where l.producto.id = :id)
                  + (select count(m) from MovimientoInventario m where m.producto.id = :id)
@@ -22,6 +22,7 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
                  + (select count(v) from VentaItem v where v.producto.id = :id)
                  + (select count(p) from PedidoItem p where p.producto.id = :id)
                  + (select count(k) from ComboItem k where k.producto.id = :id)
+                 + (select count(t) from CompraTransitoItem t where t.producto.id = :id)
             from Producto x where x.id = :id""")
     long usos(Long id);
 
