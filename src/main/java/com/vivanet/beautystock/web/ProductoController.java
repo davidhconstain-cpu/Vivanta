@@ -82,6 +82,11 @@ public class ProductoController {
         return servicio.cambiarActivo(id, Boolean.TRUE.equals(datos.get("activo")));
     }
 
+    @PutMapping("/productos/{id}/perla")
+    public ProductoDto cambiarPerla(@PathVariable Long id, @RequestBody Map<String, Boolean> datos) {
+        return servicio.cambiarPerla(id, Boolean.TRUE.equals(datos.get("enPerla")));
+    }
+
     @DeleteMapping("/productos/{id}")
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
         servicio.eliminar(id);

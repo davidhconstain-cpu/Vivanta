@@ -435,16 +435,97 @@ async function inventario() {
         <a class="boton primario" href="#compras">Registrar compra</a>
       </div>
     </header>
-    <div class="pestanas" role="tablist"><button class="activo" data-pestana="productos">Productos</button><button data-pestana="trazabilidad">Trazabilidad</button><button data-pestana="movimientos">Movimientos</button></div>
+    <div class="pestanas" role="tablist"><button class="activo" data-pestana="productos">Productos</button><button data-pestana="trazabilidad">Trazabilidad</button><button data-pestana="movimientos">Movimientos</button><button data-pestana="perla">Perla (bisutería)</button></div>
     <div id="contenido-inventario" style="display:flex;flex-direction:column;gap:20px"></div>`;
   $('#btn-nuevo').addEventListener('click', () => formularioProducto(null, inventario));
   $('#btn-nuevo-set').addEventListener('click', () => intentar(() => formularioSet(null, inventario)));
   $('#btn-categorias').addEventListener('click', () => gestionarCategorias(inventario));
   $$('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
     $$('[data-pestana]').forEach((x) => x.classList.toggle('activo', x === b));
-    intentar(b.dataset.pestana === 'productos' ? listaProductos : b.dataset.pestana === 'trazabilidad' ? () => trazabilidad() : movimientos);
+    intentar({ productos: listaProductos, trazabilidad: () => trazabilidad(), movimientos, perla: productosPerla }[b.dataset.pestana]);
   }));
   await listaProductos();
+}
+
+/**
+ * Catalogo de bisuteria Perla: se escoge producto por producto cual se vende alla.
+ * Lo marcado sale del catalogo principal. Cada casilla se guarda al tocarla.
+ */
+async function productosPerla() {
+  const [estado, todos] = await Promise.all([api('/api/perla'), api('/api/productos')]);
+  todos.sort((a, b) => b.activo - a.activo);   // los desactivados, al final
+  const url = location.origin + '/perla/';
+  let filtro = 'perla';
+  const contar = () => todos.filter((p) => p.enPerla && p.activo).length;
+  $('#contenido-inventario').innerHTML = `
+    <section class="tarjeta">
+      <div class="fila" style="justify-content:space-between;gap:16px">
+        <div style="flex:1 1 260px"><h2 style="margin:0 0 4px">Catálogo Perla</h2>
+          <p style="margin:0">Enlace: <a href="${url}" target="_blank" rel="noopener">${url}</a></p></div>
+        <div class="fila"><button type="button" id="copiar-perla">Copiar enlace</button>
+          <a class="boton" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Mira nuestra bisutería Perla: ' + url)}">Compartir por WhatsApp</a></div>
+      </div>
+      <label class="check" style="margin-top:14px"><input type="checkbox" id="perla-habilitado" ${estado.habilitado ? 'checked' : ''}> Perla publicado</label>
+      <p class="suave" style="margin:6px 0 0">Si lo apagas, la página de Perla se cierra y sus productos vuelven a salir en el catálogo principal.</p>
+    </section>
+    <div class="barra">
+      <label style="flex:1 1 280px;max-width:420px">Buscar por nombre, código, categoría o marca <input id="buscar-perla" type="search" placeholder="Ej. aretes"></label>
+      <div class="chips" role="group" aria-label="Qué productos ver">
+        <button type="button" class="chip" data-ver-perla="perla" aria-pressed="true" id="cuenta-perla">En Perla (${contar()})</button>
+        <button type="button" class="chip" data-ver-perla="todos" aria-pressed="false">Todos los activos</button>
+      </div>
+    </div>
+    <section id="tabla-perla"></section>`;
+  const dibujar = () => {
+    const texto = normalizar($('#buscar-perla').value);
+    const lista = todos.filter((p) => (filtro === 'perla' ? p.enPerla : p.activo)
+      && (!texto || normalizar(`${p.nombre} ${p.codigo} ${p.marca} ${p.categoriaNombre || ''}`).includes(texto)));
+    $('#tabla-perla').innerHTML = lista.length ? `<div class="tabla-contenedor"><table>
+      <thead><tr><th>Producto</th><th>Categoría</th><th class="num">Disponible</th><th class="num">Precio</th><th>Vender en Perla</th></tr></thead>
+      <tbody>${lista.map((p) => `<tr class="${p.activo ? '' : 'inactivo'}">
+        <td><div class="producto-celda"><img class="miniatura" src="${fotoProducto(p)}" alt="" loading="lazy"><div><strong>${esc(p.nombre)}</strong><span>${esc(p.codigo)} · ${esc(p.marca)}${p.activo ? '' : ' · desactivado'}</span></div></div></td>
+        <td>${esc(p.categoriaNombre || '—')}</td><td class="num">${p.disponible}</td><td class="num">${cop(p.precioActual)}</td>
+        <td><label class="check"><input type="checkbox" data-perla="${p.id}" ${p.enPerla ? 'checked' : ''} aria-label="Vender ${esc(p.nombre)} en Perla"> ${p.enPerla ? 'Sí' : 'No'}</label></td></tr>`).join('')}</tbody></table>
+      <div class="pie-tabla">${lista.length} producto(s)</div></div>`
+      : `<div class="tarjeta vacio">${filtro === 'perla' && !texto ? 'Aún no hay productos en Perla. Toca «Todos los activos» y marca los que quieras.' : 'No hay productos con esa búsqueda.'}</div>`;
+  };
+  $('#copiar-perla').addEventListener('click', () => navigator.clipboard.writeText(url).then(() => avisar('Enlace copiado')));
+  $('#perla-habilitado').addEventListener('change', async (e) => {
+    const si = e.target.checked;
+    e.target.checked = !si;   // solo cambia si el servidor lo guardo
+    await intentar(async () => {
+      await api('/api/perla', { metodo: 'PUT', datos: { habilitado: si } });
+      e.target.checked = si;
+      avisar(si ? 'Perla quedó publicado' : 'Perla quedó apagado');
+    });
+  });
+  let espera;
+  $('#buscar-perla').addEventListener('input', () => {
+    clearTimeout(espera);
+    // Al buscar se mira en todos los activos: casi siempre es para agregar algo nuevo.
+    espera = setTimeout(() => { if ($('#buscar-perla').value.trim() && filtro === 'perla') elegir('todos'); else dibujar(); }, 200);
+  });
+  const elegir = (cual) => {
+    filtro = cual;
+    $$('[data-ver-perla]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.verPerla === cual)));
+    dibujar();
+  };
+  $$('[data-ver-perla]').forEach((b) => b.addEventListener('click', () => elegir(b.dataset.verPerla)));
+  $('#tabla-perla').addEventListener('change', async (e) => {
+    const casilla = e.target.closest('[data-perla]');
+    if (!casilla) return;
+    const p = todos.find((x) => x.id === Number(casilla.dataset.perla)), si = casilla.checked;
+    casilla.checked = !si;
+    await intentar(async () => {
+      await api(`/api/productos/${p.id}/perla`, { metodo: 'PUT', datos: { enPerla: si } });
+      p.enPerla = si;
+      casilla.checked = si;
+      casilla.parentElement.lastChild.textContent = si ? ' Sí' : ' No';
+      $('#cuenta-perla').textContent = `En Perla (${contar()})`;
+      avisar(si ? p.nombre + ' ahora se vende en Perla' : p.nombre + ' volvió al catálogo principal');
+    });
+  });
+  dibujar();
 }
 
 async function listaProductos() {
@@ -708,6 +789,7 @@ function formularioProducto(p, recargar) {
       <div class="ancho fila"><span class="suave" id="sugerido"></span><button type="button" class="pequeno" id="usar-sugerido">Usar precio sugerido</button></div>
       <label>Stock mínimo <input name="stockMinimo" type="number" min="0" step="1" data-numero value="${p?.stockMinimo ?? 0}"></label>
       <label class="ancho">Descripción <textarea name="descripcion">${esc(p?.descripcion)}</textarea></label>
+      <label class="check ancho"><input type="checkbox" name="enPerla" ${p?.enPerla ? 'checked' : ''}> Venderlo en el catálogo Perla (bisutería) y no en el principal</label>
       <h3 class="ancho" style="margin:6px 0 -6px">Oferta en el catálogo <span class="suave" style="font-weight:400">(opcional)</span></h3>
       <label>Precio de oferta (COP) <input name="precioOferta" type="number" min="0" step="1" data-numero value="${p?.precioOferta ?? ''}" placeholder="Vacío = sin oferta"></label>
       <label>o descuento (%) <input id="oferta-porcentaje" type="number" min="1" max="90" step="1" placeholder="Ej. 15"></label>

@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -144,8 +145,25 @@ public class PanelService {
         if (!config.isCatalogoHabilitado()) {
             return new CatalogoDto(false, configuracion.negocioPublico(), List.of(), List.of(), List.of());
         }
+        // Lo de Perla se vende solo en Perla. Si ese catalogo esta apagado, vuelve a mostrarse aqui.
+        List<ProductoCatalogoDto> lista = productosPublicos(config, p -> !(p.enPerla() && config.isPerlaHabilitado()));
+        return new CatalogoDto(true, configuracion.negocioPublico(), lista, contenido.promocionesPublicas(),
+                contenido.categoriasDestacadas(lista));
+    }
+
+    /** Productos del catalogo de bisuteria Perla. Comparte pedidos, inventario y datos del negocio con el principal. */
+    @Transactional
+    public CatalogoDto catalogoPerla() {
+        Configuracion config = configuracion.obtener();
+        boolean abierto = config.isCatalogoHabilitado() && config.isPerlaHabilitado();
+        return new CatalogoDto(abierto, configuracion.negocioPublico(),
+                abierto ? productosPublicos(config, ProductoDto::enPerla) : List.of(), List.of(), List.of());
+    }
+
+    private List<ProductoCatalogoDto> productosPublicos(Configuracion config, Predicate<ProductoDto> cuales) {
         Map<Long, List<Long>> imagenes = productos.imagenesPorProducto();
-        List<ProductoCatalogoDto> lista = productos.listar(null, null, true).stream()
+        return productos.listar(null, null, true).stream()
+                .filter(cuales)
                 .filter(p -> config.isMostrarAgotados() || p.disponible() > 0)
                 .map(p -> new ProductoCatalogoDto(p.id(), p.nombre(), p.marca(), p.categoriaNombre(),
                         p.descripcion(), p.precioActual(), (int) p.disponible(),
@@ -160,8 +178,6 @@ public class PanelService {
                                         imagenes.getOrDefault(c.productoId(), List.of()).stream().findFirst().orElse(null)))
                                 .toList()))
                 .toList();
-        return new CatalogoDto(true, configuracion.negocioPublico(), lista, contenido.promocionesPublicas(),
-                contenido.categoriasDestacadas(lista));
     }
 
     /** Aviso tres dias antes del vencimiento y cuando ya esta vencido. */

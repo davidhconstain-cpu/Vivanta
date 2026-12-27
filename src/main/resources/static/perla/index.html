@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#936EBC">
+  <title>Perla · Bisutería</title>
+  <meta name="description" content="Detalles que hacen brillar tu esencia. Aretes, collares y pulseras: escoge y pide por WhatsApp.">
+  <!-- Vista previa al compartir. {{sitio}} lo escribe PerlaController con la direccion completa. -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Perla · Bisutería">
+  <meta property="og:description" content="Detalles que hacen brillar tu esencia. Escoge y pide por WhatsApp.">
+  <meta property="og:image" content="{{sitio}}/perla/img/perla-compartir.jpg">
+  <meta property="og:url" content="{{sitio}}/perla/">
+  <link rel="icon" href="/perla/img/perla-icono.png">
+  <link rel="preload" as="image" href="/perla/img/frase-brillar.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/perla/perla.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-corazon" viewBox="0 0 24 24"><path d="M12 20.5C7 16.6 3.2 13 3.2 8.9 3.2 6.200 5.200 4.300 7.600 4.300c1.900 0 3.500 1.100 4.400 3 .9-1.900 2.500-3 4.400-3 2.400 0 4.400 1.900 4.400 4.600 0 4.100-3.800 7.700-8.800 11.600z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bolsa" viewBox="0 0 24 24"><path d="M5.500 8h13l1 12.500h-15L5.500 8zM8.700 8V7a3.300 3.300 0 0 1 6.600 0v1" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="m15.500 15.500 5 5" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></symbol>
+    <symbol id="i-flecha" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-compartir" viewBox="0 0 24 24"><path d="M12 15V4m-4 3.500L12 3.500l4 4M5 12v7.500h14V12" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <header class="cabeza" id="cabeza">
+    <button type="button" class="ico menu-btn" id="menu-btn" aria-label="Menú" aria-expanded="false" aria-controls="menu"><i></i><i></i></button>
+    <button type="button" class="ico" id="buscar-btn" aria-label="Buscar"><svg><use href="#i-buscar"/></svg></button>
+    <a class="cabeza-logo" href="/perla/" aria-label="Perla, inicio"><img src="/perla/img/perla-logo-blanco.webp" alt="Perla" width="640" height="478"></a>
+    <button type="button" class="bolsa-btn" id="bolsa-btn" aria-label="Ver mi bolsa"><span id="bolsa-total">$0</span><svg><use href="#i-bolsa"/></svg><b id="bolsa-cuenta" hidden>0</b></button>
+    <nav class="menu" id="menu" aria-label="Menú" inert><div><ul id="menu-lista"></ul></div></nav>
+  </header>
+
+  <main id="principal">
+    <section class="portada" id="portada">
+      <canvas id="collar" aria-hidden="true"></canvas>
+      <h1 class="frase frase-brillar"><span class="oculto">Detalles que hacen brillar tu esencia</span><i></i><i></i><i></i></h1>
+      <div class="portada-pie">
+        <p>Bisutería para todos los días y para los que no se olvidan.</p>
+        <button type="button" class="boton claro" data-bajar="piezas">Ver las piezas</button>
+      </div>
+    </section>
+    <div class="cinta" id="cinta" aria-label="Cómo comprar"></div>
+    <div id="contenido"><p class="cargando">Abriendo el joyero…</p></div>
+  </main>
+
+  <footer class="pie" id="pie"></footer>
+
+  <button type="button" class="barra" id="barra" hidden><span id="barra-texto"></span><strong id="barra-total"></strong></button>
+  <a class="ayuda" id="ayuda" target="_blank" rel="noopener" hidden><img src="/img/redes/whatsapp.png" alt="" width="26" height="26"><span>¿Te ayudo a escoger?</span></a>
+
+  <dialog class="hoja hoja-pieza" id="hoja-pieza" aria-label="Detalle de la pieza"></dialog>
+  <dialog class="hoja hoja-bolsa" id="hoja-bolsa" aria-label="Mi bolsa"></dialog>
+  <div class="avisos" id="avisos" aria-live="polite"></div>
+
+  <noscript><p class="cargando">Para ver el catálogo activa JavaScript en tu navegador.</p></noscript>
+  <script src="/js/politicas.js"></script>
+  <script src="/perla/collar.js"></script>
+  <script src="/perla/perla.js"></script>
+</body>
+</html>

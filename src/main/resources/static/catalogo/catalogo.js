@@ -74,17 +74,29 @@ function avisar(texto, tipo = '') {
   setTimeout(() => caja.remove(), 4000);
 }
 
-const producto = (id) => catalogo.productos.find((p) => p.id === Number(id));
+/** Busca un producto aqui o en Perla: el pedido puede llevar cosas de los dos catalogos. */
+const producto = (id) => catalogo.productos.find((p) => p.id === Number(id)) || catalogo.perla.find((p) => p.id === Number(id));
 const lineas = () => Object.entries(carrito).map(([id, cantidad]) => ({ p: producto(id), cantidad })).filter((l) => l.p);
+
+/** Trae los productos de aqui y los de Perla. perlaLista = false si Perla no respondio (no se borra nada del pedido). */
+async function cargarCatalogo() {
+  const [principal, perla] = await Promise.all([
+    fetch('/api/public/catalogo').then((r) => r.json()),
+    fetch('/api/public/perla').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  ]);
+  principal.perla = perla?.productos || [];
+  principal.perlaLista = Boolean(perla);
+  [...principal.productos, ...principal.perla].forEach((p) => { p.imagenes = p.imagenes || []; });
+  return principal;
+}
 
 async function iniciar() {
   try {
-    catalogo = await (await fetch('/api/public/catalogo')).json();
+    catalogo = await cargarCatalogo();
   } catch {
     $('#principal').innerHTML = '<p class="no-results">No pudimos cargar el catálogo. Intenta de nuevo en un momento.</p>';
     return;
   }
-  catalogo.productos.forEach((p) => { p.imagenes = p.imagenes || []; });
   const n = catalogo.negocio;
   document.title = 'Catálogo · ' + n.nombreNegocio;
   aplicarMarcaCatalogo(n);
@@ -101,7 +113,7 @@ async function iniciar() {
   prepararAparicion();
 
   // Quita del pedido productos que ya no existen.
-  for (const id of Object.keys(carrito)) if (!producto(id)) delete carrito[id];
+  if (catalogo.perlaLista) for (const id of Object.keys(carrito)) if (!producto(id)) delete carrito[id];
   window.addEventListener('hashchange', mostrar);
   mostrar();
 }
@@ -169,33 +181,6 @@ function aplicarMarcaCatalogo(n) {
     $(texto).hidden = Boolean(n.logoBlancoUrl);
     $(texto).textContent = n.nombreNegocio;
   }
-}
-
-/**
- * Convierte el texto de una politica en HTML. Formato sencillo (el mismo del admin):
- * "1. Titulo" = subtitulo, "## Texto" = subtitulo menor, "* algo" = viñeta, linea en blanco = otro parrafo.
- * Todo se escapa primero; los correos se vuelven enlaces.
- */
-function politicaHtml(texto) {
-  // Correos -> mailto; "WhatsApp: 313 648 6460" -> enlace a WhatsApp (numero de Colombia de 10 digitos).
-  const enlazar = (t) => esc(t)
-    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, (c) => `<a href="mailto:${c}">${c}</a>`)
-    .replace(/(WhatsApp:\s*)(3\d{2}[ .-]?\d{3}[ .-]?\d{4})/gi,
-      (_, a, n) => `${a}<a href="https://wa.me/57${n.replace(/\D/g, '')}" target="_blank" rel="noopener">${n}</a>`);
-  return String(texto || '').replace(/\r/g, '').split(/\n\s*\n/).map((parrafo) => {
-    const filas = parrafo.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (!filas.length) return '';
-    if (filas.every((l) => /^[*-]\s/.test(l))) return '<ul>' + filas.map((l) => '<li>' + enlazar(l.slice(2)) + '</li>').join('') + '</ul>';
-    if (filas.length === 1 && /^\d+\.\s/.test(filas[0])) {
-      // "1. ENVÍOS NACIONALES" en mayúsculas sostenidas se muestra como "1. Envíos nacionales".
-      const t = filas[0] === filas[0].toLocaleUpperCase('es')
-        ? filas[0].toLocaleLowerCase('es').replace(/^(\d+\.\s*)(\p{L})/u, (_, a, b) => a + b.toLocaleUpperCase('es'))
-        : filas[0];
-      return '<h4>' + esc(t) + '</h4>';
-    }
-    if (filas.length === 1 && filas[0].startsWith('## ')) return '<h5>' + esc(filas[0].slice(3)) + '</h5>';
-    return '<p>' + filas.map(enlazar).join('<br>') + '</p>';
-  }).join('');
 }
 
 /** Politicas al final del catalogo: cada una cerrada; se abre con la flechita. Sin politicas, no se muestra. */
@@ -275,6 +260,7 @@ function dibujarMenu(n) {
       ${catalogo.productos.some((p) => p.precioAntes) ? boton(OFERTAS, 'Ofertas') : ''}
       ${catalogo.productos.some((p) => p.combo) ? boton(SETS, 'Sets') : ''}
       ${categoriasDelCatalogo().map((c) => boton(c, c)).join('')}
+      ${catalogo.perla.length ? '<a class="menu-perla" href="/perla/">Bisutería Perla</a>' : ''}
     </nav>
     <div class="drawer-separator"></div>
     <nav aria-label="Información">
@@ -381,6 +367,9 @@ function pantallaProductos() {
       </div>
       ${promos.length > 1 ? `<div class="dots">${promos.map((_, i) => `<button type="button" data-punto="${i}" aria-label="Promoción ${i + 1}" aria-current="${i === 0}"></button>`).join('')}</div>` : ''}
     </section>` : ''}
+    ${catalogo.perla.length ? `<a class="ir-perla" href="/perla/">
+      <img src="/perla/img/perla-logo-blanco.webp" alt="Perla" width="640" height="478">
+      <span><strong>Nuestra bisutería</strong><small>Aretes, collares y pulseras</small></span><b>Ver catálogo</b></a>` : ''}
     ${ofertas.length ? `<section class="real-promos" id="promociones">
       <div class="real-section-heading"><div><h2>Promociones y ofertas vigentes</h2><p>Encuentra tus favoritos a un precio especial.</p></div></div>
       <div class="real-promo-grid">${ofertas.map(tarjetaOferta).join('')}</div>
@@ -398,6 +387,7 @@ function pantallaProductos() {
         </div>
       </div>
       <div class="filtro-activo" id="filtro-activo" aria-live="polite"></div>
+      <a class="en-perla" id="en-perla" href="/perla/" hidden></a>
       <div class="real-product-grid" id="grilla"></div>
       <p class="no-results" id="sin-resultados" hidden>No encontramos productos con esos filtros.</p>
     </section>`;
@@ -566,6 +556,12 @@ function dibujarGrilla() {
   $('#grilla').innerHTML = lista.map(tarjetaProducto).join('');
   $('#productCount').textContent = plural(lista.length, 'producto', 'productos');
   $('#sin-resultados').hidden = lista.length > 0;
+  // Si lo que buscan esta en Perla (por ejemplo "aretes"), se les muestra el camino.
+  const texto = normalizar(busqueda.trim());
+  const enPerla = texto ? catalogo.perla.filter((p) => normalizar(`${p.nombre} ${p.marca || ''} ${p.categoria || ''}`).includes(texto)).length : 0;
+  $('#en-perla').hidden = !enPerla;
+  $('#en-perla').href = '/perla/?q=' + encodeURIComponent(busqueda.trim());
+  $('#en-perla').textContent = `${plural(enPerla, 'resultado', 'resultados')} en nuestra bisutería Perla. Ver`;
   const ver = $('#ver-resultados');
   if (ver) ver.textContent = lista.length ? `Ver ${plural(lista.length, 'producto', 'productos')}` : 'Sin resultados';
 }
@@ -979,8 +975,7 @@ async function enviarPedido(e) {
       <a class="boton contorno" href="#">Volver al catálogo</a>
     </section></div>`;
     // Recarga existencias para el siguiente pedido
-    catalogo.productos = (await (await fetch('/api/public/catalogo')).json()).productos;
-    catalogo.productos.forEach((p) => { p.imagenes = p.imagenes || []; });
+    catalogo = await cargarCatalogo();
   } catch (error) {
     if (ventana) ventana.close();
     avisar(error.message, 'error');

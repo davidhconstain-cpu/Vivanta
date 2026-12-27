@@ -12,7 +12,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 
 /**
  * Quien puede entrar a que:
- * - El catalogo y su API (/catalogo, /api/public) son publicos.
+ * - El catalogo y su API (/catalogo, /perla, /api/public) son publicos.
  * - Todo lo demas exige iniciar sesion como administrador.
  */
 @Configuration
@@ -28,7 +28,7 @@ public class SecurityConfig {
     SecurityFilterChain seguridad(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(acceso -> acceso
-                        .requestMatchers("/catalogo/**", "/api/public/**", "/css/**", "/img/**", "/js/**", "/login.html",
+                        .requestMatchers("/catalogo/**", "/perla/**", "/api/public/**", "/css/**", "/img/**", "/js/**", "/login.html",
                                 "/favicon.ico", "/error")
                         .permitAll()
                         .anyRequest().authenticated())

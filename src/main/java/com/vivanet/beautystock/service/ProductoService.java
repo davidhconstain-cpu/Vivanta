@@ -178,6 +178,13 @@ public class ProductoService {
         return consultar(id);
     }
 
+    /** Pone o quita el producto del catalogo de bisuteria Perla. */
+    @Transactional
+    public ProductoDto cambiarPerla(Long id, boolean enPerla) {
+        buscar(id).setEnPerla(enPerla);
+        return consultar(id);
+    }
+
     /**
      * Borra un producto creado por error. Solo si esta desactivado y nunca tuvo
      * compras, ventas, pedidos ni movimientos; si los tuvo se deja desactivado.
@@ -353,6 +360,9 @@ public class ProductoService {
         p.setDescripcion(datos.descripcion());
         p.setCosto(datos.costo());
         p.setStockMinimo(datos.stockMinimo());
+        if (datos.enPerla() != null) {
+            p.setEnPerla(datos.enPerla());
+        }
         p.setCategoria(datos.categoriaId() == null ? null : categorias.findById(datos.categoriaId())
                 .orElseThrow(() -> new NegocioException("Categoria no encontrada.")));
     }
@@ -407,7 +417,8 @@ public class ProductoService {
                 p.isActivo() && !p.isCombo() && e.fisicas() <= p.getStockMinimo(),
                 imgs != null ? imgs : List.of(),
                 p.getPrecioOferta(), p.getOfertaDesde(), p.getOfertaHasta(),
-                p.ofertaActiva(hoy), p.precioActual(hoy), p.isCombo(), incluye, precioSeparado);
+                p.ofertaActiva(hoy), p.precioActual(hoy), p.isCombo(), incluye, precioSeparado,
+                p.isEnPerla());
     }
 
     /** Minusculas y sin tildes, para que "esika" encuentre "Ésika". */

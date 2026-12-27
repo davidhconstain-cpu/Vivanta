@@ -1018,3 +1018,17 @@ body.con-barra #avisos { bottom: 120px; }
 /* Sin políticas guardadas no se muestran los enlaces a ellas */
 body:not(.con-politicas) [data-ir-politica],
 body:not(.con-politicas) .autorizacion { display: none; }
+
+/* ---------- Entrada al catalogo de bisuteria Perla (con los colores de Perla) ---------- */
+.ir-perla { position: relative; overflow: hidden; display: flex; align-items: center; gap: clamp(14px, 3vw, 32px); width: min(1180px, calc(100% - 28px)); margin: 22px auto; padding: 14px clamp(16px, 3vw, 36px); border-radius: 18px; background: #936EBC; color: #FFFFFD; text-decoration: none; }
+.ir-perla img { width: clamp(76px, 12vw, 116px); height: auto; flex: none; }
+.ir-perla span { flex: 1; min-width: 0; }
+.ir-perla strong { display: block; font: 500 clamp(1.1rem, 2.6vw, 1.6rem)/1.2 'Playfair Display', Georgia, serif; }
+.ir-perla small { display: block; margin-top: 3px; font-size: .92rem; }
+.ir-perla b { flex: none; padding: 11px 18px; border-radius: 99px; background: #FFFFFD; color: #75509F; font-weight: 600; font-size: .92rem; }
+.ir-perla::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 253, .35) 50%, transparent 58%); transform: translateX(-100%); animation: brillo-perla 6s ease-in-out infinite; pointer-events: none; }
+@keyframes brillo-perla { 0%, 55% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }
+@media (max-width: 480px) { .ir-perla { flex-wrap: wrap; } .ir-perla b { width: 100%; text-align: center; } }
+@media (prefers-reduced-motion: reduce) { .ir-perla::after { animation: none; } }
+.en-perla { display: block; margin: 0 0 18px; padding: 13px 18px; border-radius: 14px; background: #EFE7F6; color: #75509F; font-weight: 600; }
+.en-perla[hidden] { display: none; }

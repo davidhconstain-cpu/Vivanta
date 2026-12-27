@@ -48,6 +48,13 @@ public class Configuracion {
     /** true: los agotados se ven con etiqueta "Agotado"; false: se ocultan. */
     private boolean mostrarAgotados = true;
 
+    /** Catalogo de bisuteria Perla publicado. Apagado, sus productos vuelven al catalogo principal. */
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean perlaHabilitado;
+    /** Ya se hizo la marcacion inicial de Perla (una sola vez por base de datos, ver PerlaService). */
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean perlaPreparado;
+
     @Column(columnDefinition = "text")
     private String notasRecibo;
 
@@ -112,6 +119,10 @@ public class Configuracion {
     }
     public boolean isCatalogoHabilitado() { return catalogoHabilitado; }
     public void setCatalogoHabilitado(boolean v) { this.catalogoHabilitado = v; }
+    public boolean isPerlaHabilitado() { return perlaHabilitado; }
+    public void setPerlaHabilitado(boolean v) { this.perlaHabilitado = v; }
+    public boolean isPerlaPreparado() { return perlaPreparado; }
+    public void setPerlaPreparado(boolean v) { this.perlaPreparado = v; }
     public boolean isMostrarAgotados() { return mostrarAgotados; }
     public void setMostrarAgotados(boolean v) { this.mostrarAgotados = v; }
     public String getNotasRecibo() { return notasRecibo; }

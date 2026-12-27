@@ -62,7 +62,9 @@ public final class Dtos {
             LocalDate ofertaDesde,
             LocalDate ofertaHasta,
             /** Solo para sets: los productos que incluye. */
-            List<@Valid ComponenteRequest> componentes) {
+            List<@Valid ComponenteRequest> componentes,
+            /** Mostrarlo en el catalogo Perla. Vacio = no cambiarlo. */
+            Boolean enPerla) {
     }
 
     public record ComponenteRequest(@NotNull Long productoId, @Min(1) int cantidad) {
@@ -82,7 +84,9 @@ public final class Dtos {
             /** Si la oferta aplica hoy y el precio que se cobra hoy. */
             boolean ofertaActiva, long precioActual,
             /** Sets: lo que incluye y cuanto costaria por separado. */
-            boolean combo, List<ComponenteDto> componentes, long precioSeparado) {
+            boolean combo, List<ComponenteDto> componentes, long precioSeparado,
+            /** Se vende en el catalogo de bisuteria Perla. */
+            boolean enPerla) {
     }
 
     public record HistorialPrecioDto(LocalDateTime fecha, long precioAnterior, long precioNuevo) {

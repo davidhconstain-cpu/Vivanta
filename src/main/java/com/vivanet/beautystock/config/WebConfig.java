@@ -16,6 +16,7 @@ public class WebConfig implements WebMvcConfigurer {
         registro.addRedirectViewController("/admin", "/admin/");
         registro.addViewController("/admin/").setViewName("forward:/admin/index.html");
         registro.addRedirectViewController("/catalogo", "/catalogo/");
+        registro.addRedirectViewController("/perla", "/perla/");
         registro.addViewController("/catalogo/").setViewName("forward:/catalogo/index.html");
     }
 }

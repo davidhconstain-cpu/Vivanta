@@ -60,6 +60,10 @@ public class Producto {
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean combo;
 
+    /** Se vende en el catalogo de bisuteria Perla (/perla/) y no en el catalogo principal. */
+    @Column(name = "en_perla", nullable = false, columnDefinition = "boolean default false")
+    private boolean enPerla;
+
     private LocalDateTime creadoEn = LocalDateTime.now();
 
     public Long getId() { return id; }
@@ -102,5 +106,7 @@ public class Producto {
     public void setActivo(boolean activo) { this.activo = activo; }
     public boolean isCombo() { return combo; }
     public void setCombo(boolean combo) { this.combo = combo; }
+    public boolean isEnPerla() { return enPerla; }
+    public void setEnPerla(boolean enPerla) { this.enPerla = enPerla; }
     public LocalDateTime getCreadoEn() { return creadoEn; }
 }
