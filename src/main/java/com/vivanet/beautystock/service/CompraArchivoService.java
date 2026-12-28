@@ -111,10 +111,12 @@ public class CompraArchivoService {
         Map<String, Producto> porCodigo = new HashMap<>();
         Map<String, List<Producto>> porRevista = new HashMap<>();
         Map<String, List<Producto>> sinCeros = new HashMap<>();
+        Map<String, List<Producto>> revistaSinCeros = new HashMap<>();
         for (Producto p : productos.findAll()) {
             porCodigo.put(clave(p.getCodigo()), p);
             if (p.getCodigoRevista() != null) {
                 porRevista.computeIfAbsent(clave(p.getCodigoRevista()), k -> new ArrayList<>()).add(p);
+                revistaSinCeros.computeIfAbsent(sinCerosIzquierda(clave(p.getCodigoRevista())), k -> new ArrayList<>()).add(p);
             }
             sinCeros.computeIfAbsent(sinCerosIzquierda(clave(p.getCodigo())), k -> new ArrayList<>()).add(p);
         }
@@ -141,7 +143,11 @@ public class CompraArchivoService {
             }
             Producto p = porCodigo.get(clave(codigo));
             if (p == null) {
-                List<Producto> deRevista = porRevista.getOrDefault(clave(codigo), List.of());
+                // Con el cero escrito el codigo es exacto. Sin cero, Excel pudo quitarlo (06187 -> 6187):
+                // se buscan los dos y, si hay mas de un producto, se avisa en vez de escoger uno.
+                List<Producto> deRevista = codigo.startsWith("0") && porRevista.containsKey(clave(codigo))
+                        ? porRevista.get(clave(codigo))
+                        : revistaSinCeros.getOrDefault(sinCerosIzquierda(clave(codigo)), List.of());
                 if (deRevista.size() > 1) {
                     errores.add(donde + "ese código de revista lo tienen " + deRevista.size()
                             + " productos. Usa el código interno (P-0000).");
