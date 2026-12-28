@@ -416,7 +416,12 @@ async function panel() {
 
 let categoriasCache = [];
 
+/** Precargado de una revista y todavia sin comprar. */
+const porActivar = (p) => !p.activo && !!p.codigoRevista && !p.costo;
+const MAX_REVISTA = 200;   // son muchos: se muestran por partes y se encuentran buscando
+
 function estadoProducto(p) {
+  if (porActivar(p)) return '<span class="etiqueta numero">De revista</span>';
   if (!p.activo) return '<span class="etiqueta neutra">Desactivado</span>';
   if (p.existencias === 0) return '<span class="etiqueta agotado">Agotado</span>';
   if (p.stockBajo) return '<span class="etiqueta bajo">Stock bajo</span>';
@@ -530,6 +535,7 @@ async function productosPerla() {
 
 async function listaProductos() {
   const todos = await api('/api/productos');
+  const deRevista = todos.filter(porActivar).length;
   let filtro = 'activos';
   let seleccionado = null;
   $('#contenido-inventario').innerHTML = `
@@ -543,6 +549,7 @@ async function listaProductos() {
         <button type="button" class="chip" data-filtro="agotados" aria-pressed="false">Agotados</button>
         <button type="button" class="chip" data-filtro="sets" aria-pressed="false">Sets</button>
         <button type="button" class="chip" data-filtro="inactivos" aria-pressed="false">Desactivados</button>
+        ${deRevista ? `<button type="button" class="chip" data-filtro="revista" aria-pressed="false">De revista (${deRevista})</button>` : ''}
       </div>
     </div>
     <section id="tabla-productos"></section>
@@ -552,23 +559,25 @@ async function listaProductos() {
     const texto = normalizar($('#buscar-inv').value);
     const categoria = Number($('#filtro-categoria').value) || null;
     const lista = todos.filter((p) => ({
-      activos: p.activo, bajo: p.activo && p.stockBajo && p.existencias > 0, agotados: p.activo && p.existencias === 0, sets: p.activo && p.combo, inactivos: !p.activo,
+      activos: p.activo, bajo: p.activo && p.stockBajo && p.existencias > 0, agotados: p.activo && p.existencias === 0, sets: p.activo && p.combo, inactivos: !p.activo && !porActivar(p), revista: porActivar(p),
     }[filtro])
       && (!categoria || p.categoriaId === categoria)
-      && (!texto || normalizar(`${p.nombre} ${p.codigo} ${p.marca} ${p.categoriaNombre || ''}`).includes(texto)));
+      && (!texto || normalizar(`${p.nombre} ${p.codigo} ${p.codigoRevista || ''} ${p.marca} ${p.categoriaNombre || ''}`).includes(texto)));
+    const visibles = filtro === 'revista' ? lista.slice(0, MAX_REVISTA) : lista;
     const activos = todos.filter((p) => p.activo).length;
     $('#tabla-productos').innerHTML = lista.length ? `
+      ${filtro === 'revista' ? '<div class="aviso-caja" style="margin-bottom:12px"><span>Ya están creados, pero los clientes no los ven. Cuando compres uno, escríbelo en <a href="#compras">Registrar compra</a> con su código de revista: ahí se activa solo, con su costo y el precio sugerido.</span></div>' : ''}
       <div class="tabla-contenedor"><table>
         <caption class="suave" style="text-align:left;padding:10px 14px">Toca un producto para ver sus lotes y opciones</caption>
         <thead><tr><th>Producto</th><th>Marca</th><th>Categoría</th><th class="num">Existencia</th><th class="num">Mínimo</th><th class="num">Costo vigente</th><th class="num">Precio</th><th>Estado</th></tr></thead>
-        <tbody>${lista.map((p) => `<tr class="seleccionable ${p.activo ? '' : 'inactivo'} ${p.id === seleccionado ? 'seleccionada' : ''}" data-id="${p.id}" tabindex="0">
-          <td><div class="producto-celda"><img class="miniatura" src="${fotoProducto(p)}" alt=""><div><strong>${esc(p.nombre)}</strong><span>${esc(p.codigo)}${p.combo ? ' · <span class="etiqueta numero">Set</span>' : ''}</span></div></div></td>
+        <tbody>${visibles.map((p) => `<tr class="seleccionable ${p.activo ? '' : 'inactivo'} ${p.id === seleccionado ? 'seleccionada' : ''}" data-id="${p.id}" tabindex="0">
+          <td><div class="producto-celda"><img class="miniatura" src="${fotoProducto(p)}" alt="" loading="lazy"><div><strong>${esc(p.nombre)}</strong><span>${esc(p.codigo)}${p.codigoRevista ? ` · revista ${esc(p.codigoRevista)}` : ''}${p.combo ? ' · <span class="etiqueta numero">Set</span>' : ''}</span></div></div></td>
           <td>${esc(p.marca)}</td><td>${esc(p.categoriaNombre || '—')}</td>
           <td class="num">${p.combo ? `<span title="Sets que se pueden armar con lo que hay">${p.disponible}</span>` : p.existencias}${p.reservado ? ` <span class="suave" title="Reservadas por pedidos">(${p.reservado} res.)</span>` : ''}</td>
           <td class="num">${p.combo ? '—' : p.stockMinimo}</td><td class="num">${cop(p.costo)}</td><td class="num">${p.ofertaActiva
             ? `<s class="suave">${cop(p.precioVenta)}</s><br><strong class="precio-oferta">${cop(p.precioOferta)}</strong>` : cop(p.precioVenta)}</td>
           <td>${estadoProducto(p)}</td></tr>`).join('')}</tbody>
-      </table><div class="pie-tabla">Mostrando ${lista.length} de ${activos} productos activos</div></div>`
+      </table><div class="pie-tabla">${filtro === 'revista' ? `Mostrando ${visibles.length} de ${lista.length} productos de revista${lista.length > visibles.length ? '. Busca por nombre o código para ver los demás' : ''}` : filtro === 'inactivos' ? `${lista.length} producto(s) desactivado(s)` : `Mostrando ${lista.length} de ${activos} productos activos`}</div></div>`
       : `<div class="tarjeta vacio">${todos.length ? 'No hay productos con ese filtro.' : 'Aún no tienes productos. Crea el primero con «Nuevo producto».'}</div>`;
     $$('#tabla-productos tr[data-id]').forEach((fila) => {
       const abrir = () => { seleccionado = Number(fila.dataset.id); dibujar(); intentar(() => detalleProducto(todos.find((p) => p.id === seleccionado))); };
@@ -787,6 +796,7 @@ function formularioProducto(p, recargar) {
       <label>Costo (COP) * <input name="costo" type="number" min="0" step="1" required data-numero value="${p?.costo ?? ''}"></label>
       <label>Precio de venta (COP) <input name="precioVenta" type="number" min="0" step="1" data-numero value="${p?.precioVenta ?? ''}" placeholder="Vacío = sugerido"></label>
       <div class="ancho fila"><span class="suave" id="sugerido"></span><button type="button" class="pequeno" id="usar-sugerido">Usar precio sugerido</button></div>
+      <label>Código de la revista (opcional) <input name="codigoRevista" maxlength="30" value="${esc(p?.codigoRevista)}" placeholder="Ej. 127109"></label>
       <label>Stock mínimo <input name="stockMinimo" type="number" min="0" step="1" data-numero value="${p?.stockMinimo ?? 0}"></label>
       <label class="ancho">Descripción <textarea name="descripcion">${esc(p?.descripcion)}</textarea></label>
       <label class="check ancho"><input type="checkbox" name="enPerla" ${p?.enPerla ? 'checked' : ''}> Venderlo en el catálogo Perla (bisutería) y no en el principal</label>
@@ -826,6 +836,7 @@ function formularioProducto(p, recargar) {
     e.preventDefault();
     intentar(async () => {
       const datos = leerFormulario(form);
+      datos.codigoRevista = form.codigoRevista.value.trim();
       datos.precioVenta = datos.precioVenta ?? 0;
       if (p && !datos.precioVenta) datos.precioVenta = sugerido;
       if (datos.precioOferta && datos.precioOferta < (datos.costo ?? 0)
@@ -940,7 +951,7 @@ let trazaProductoId = null;
 
 /** Trazabilidad (kardex) de un producto: cada entrada y salida con su documento y el saldo que quedo. */
 async function trazabilidad(productoId = trazaProductoId) {
-  const todos = (await api('/api/productos')).filter((p) => !p.combo);
+  const todos = (await api('/api/productos')).filter((p) => !p.combo && !porActivar(p));
   const etiqueta = (p) => `${p.codigo} · ${p.nombre}${p.activo ? '' : ' (desactivado)'}`;
   const filtro = { desde: '', hasta: '' };
   $('#contenido-inventario').innerHTML = `
@@ -1071,21 +1082,25 @@ function estadoTransito(t) {
 }
 
 async function compras() {
-  const [todosLosProductos, numero] = await Promise.all([api('/api/productos?soloActivos=true'), api('/api/consecutivos/C')]);
+  const [todosLosProductos, numero, deRevista] = await Promise.all([
+    api('/api/productos?soloActivos=true'), api('/api/consecutivos/C'), api('/api/productos/revista')]);
   // Los sets no se compran: se compran los productos que incluyen.
   const productosLista = todosLosProductos.filter((p) => !p.combo);
+  // Los de revista no van en las listas (son muchos): se agregan buscandolos por codigo o nombre.
+  const comprables = [...productosLista, ...deRevista.map((p) => ({ ...p, porActivar: true }))];
+  const sePuede = (i) => comprables.some((p) => p.id === i.productoId);
   const base = compraParaCorregir;
   compraParaCorregir = null;
   const transito = base ? null : transitoParaRecibir;
   transitoParaRecibir = null;
-  const faltantes = transito ? transito.items.filter((i) => !productosLista.some((p) => p.id === i.productoId)) : [];
+  const faltantes = transito ? transito.items.filter((i) => !sePuede(i)) : [];
   vista().innerHTML = `
     <header class="cabecera">
       <div class="titulo-numero"><h1>Entrada de mercancía</h1><span class="etiqueta numero">${numero.numero}</span></div>
     </header>
     <div class="pagina-doble">
       <section class="tarjeta principal">
-        ${productosLista.length ? '' : '<div class="aviso-caja">Primero crea tus productos en <a href="#inventario">Inventario</a>; luego registra aquí lo que llega.</div>'}
+        ${comprables.length ? '' : '<div class="aviso-caja">Primero crea tus productos en <a href="#inventario">Inventario</a>; luego registra aquí lo que llega.</div>'}
         ${base ? `<div class="aviso-caja">La compra ${base.numero} quedó anulada. Corrige lo que estaba mal y registra: quedará como compra nueva.
           ${base.pagado ? ` Ya le habías pagado ${cop(base.pagado)} al proveedor; ese valor aparece como pagado.` : ''}</div>` : ''}
         ${transito ? `<div class="aviso-caja">Estás recibiendo el pedido en tránsito <strong>${transito.numero}</strong>${transito.proveedor ? ' de ' + esc(transito.proveedor) : ''}.
@@ -1099,6 +1114,9 @@ async function compras() {
           </div>
           <div>
             <h2 style="font-size:1.5rem">Productos recibidos</h2>
+            <label>Buscar y agregar por código de revista o nombre
+              <input id="buscar-compra" type="search" placeholder="Ej. 127109 o labial" autocomplete="off"></label>
+            <ul class="recientes" id="resultados-compra" hidden></ul>
             <div class="lineas-compra" id="lineas"></div>
             <button type="button" class="contorno" id="agregar-linea" style="margin-top:8px">${icono('mas', 18)}Agregar producto</button>
           </div>
@@ -1124,8 +1142,8 @@ async function compras() {
             <div class="suave-fila"><span>Pagado ahora</span><span id="r-pagado">$0</span></div>
             <div class="total"><span>Saldo pendiente</span><span id="r-saldo">$0</span></div>
           </div>
-          <button class="primario ancho-total" ${productosLista.length ? '' : 'disabled'}>${transito ? 'Registrar compra (ya llegó)' : 'Registrar compra'}</button>
-          <button type="button" class="contorno ancho-total" id="guardar-transito" ${productosLista.length ? '' : 'disabled'}>${transito ? 'Guardar cambios del pedido (sigue en tránsito)' : 'Guardar en tránsito (aún no llega)'}</button>
+          <button class="primario ancho-total" ${comprables.length ? '' : 'disabled'}>${transito ? 'Registrar compra (ya llegó)' : 'Registrar compra'}</button>
+          <button type="button" class="contorno ancho-total" id="guardar-transito" ${comprables.length ? '' : 'disabled'}>${transito ? 'Guardar cambios del pedido (sigue en tránsito)' : 'Guardar en tránsito (aún no llega)'}</button>
           <p class="suave" style="font-size:13px;margin:-8px 0 0">«En tránsito» guarda el pedido sin tocar el inventario ni las cuentas. Cuando llegue, lo abres y lo registras.</p>
         </form>
       </section>
@@ -1142,7 +1160,7 @@ async function compras() {
             <button type="button" class="contorno pequeno" id="bajar-productos">Lista de productos</button>
           </div>
           <label class="boton primario ancho-total" style="margin-top:12px;cursor:pointer">Subir archivo
-            <input type="file" id="subir-compra" accept=".xlsx,.csv" hidden ${productosLista.length ? '' : 'disabled'}></label>
+            <input type="file" id="subir-compra" accept=".xlsx,.csv" hidden ${comprables.length ? '' : 'disabled'}></label>
         </section>
         <section class="tarjeta">
           <div class="fila" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Compras recientes</h2>
@@ -1172,10 +1190,11 @@ async function compras() {
     return { t, pagado };
   };
   const agregar = (previo = null) => {
-    if (!productosLista.length) return;
+    if (!productosLista.length && !previo) return;
     const linea = document.createElement('div');
     linea.className = 'linea';
-    linea.innerHTML = `<label>Producto <select name="producto">${opciones}</select></label>
+    const extra = previo && comprables.find((p) => p.id === previo.productoId && p.porActivar);
+    linea.innerHTML = `<label>Producto <select name="producto">${extra ? `<option value="${extra.id}" data-costo="${extra.costo}">${esc(extra.nombre)} · ${esc(extra.codigoRevista)} (nuevo, de revista)</option>` : ''}${opciones}</select></label>
       <label>Cantidad <input type="number" name="cantidad" min="1" value="${previo?.cantidad ?? 1}"></label>
       <label>Costo unitario <input type="number" name="costo" min="0"></label>
       <div class="subtotal" aria-label="Subtotal">$0</div>
@@ -1196,11 +1215,51 @@ async function compras() {
     }
   };
   $('#agregar-linea').addEventListener('click', () => agregar());
+  const buscador = $('#buscar-compra'), resultados = $('#resultados-compra');
+  const buscarCompra = () => {
+    const texto = normalizar(buscador.value).trim();
+    const palabras = texto.split(/\s+/);
+    const lista = texto.length < 2 ? [] : comprables
+      .filter((p) => { const t = normalizar(`${p.codigoRevista || ''} ${p.codigo} ${p.nombre} ${p.marca}`); return palabras.every((x) => t.includes(x)); })
+      .sort((a, b) => (b.codigoRevista === texto) - (a.codigoRevista === texto)).slice(0, 8);
+    resultados.hidden = texto.length < 2;
+    resultados.innerHTML = lista.map((p) => `<li data-id="${p.id}" tabindex="0"><div class="arriba"><span>${esc(p.nombre)}</span></div>
+      <div class="abajo"><span>${esc(p.marca)} · ${esc(p.codigoRevista || p.codigo)}</span>${p.porActivar ? '<span class="etiqueta numero">De revista</span>' : ''}</div></li>`).join('')
+      || '<li class="vacio" style="cursor:default">No hay productos con ese código o nombre.</li>';
+    return lista;
+  };
+  const escoger = (id) => {
+    const p = comprables.find((x) => x.id === id);
+    // Si solo esta la linea vacia del comienzo (sin tocar), se reemplaza.
+    const primera = $$('.linea', lineas);
+    if (primera.length === 1 && primera[0].dataset.vacia) primera[0].remove();
+    agregar({ productoId: p.id, cantidad: 1, costoUnitario: p.costo || '' });
+    buscador.value = '';
+    resultados.hidden = true;
+    lineas.lastElementChild.querySelector('[name=cantidad]').select();
+  };
+  buscador.addEventListener('input', (e) => { e.stopPropagation(); buscarCompra(); });
+  buscador.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();   // Enter agrega el primero; no registra la compra
+    const lista = buscarCompra();
+    if (lista.length) escoger(lista[0].id);
+  });
+  const tocarResultado = (e) => { const li = e.target.closest('li[data-id]'); if (li) escoger(Number(li.dataset.id)); };
+  resultados.addEventListener('click', tocarResultado);
+  resultados.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tocarResultado(e); } });
   form.addEventListener('input', refrescar);
   form.addEventListener('change', refrescar);
-  if (base) base.items.filter((i) => productosLista.some((p) => p.id === i.productoId)).forEach((i) => agregar(i));
-  if (transito) transito.items.filter((i) => productosLista.some((p) => p.id === i.productoId)).forEach((i) => agregar(i));
-  if (!$$('.linea', lineas).length) agregar();
+  if (base) base.items.filter(sePuede).forEach((i) => agregar(i));
+  if (transito) transito.items.filter(sePuede).forEach((i) => agregar(i));
+  if (!$$('.linea', lineas).length) {
+    agregar();
+    const vacia = lineas.firstElementChild;
+    if (vacia) {
+      vacia.dataset.vacia = '1';
+      vacia.addEventListener('input', () => { delete vacia.dataset.vacia; }, { once: true });
+    }
+  }
   refrescar();
   $('#cancelar-recibir')?.addEventListener('click', () => compras());
 
@@ -1292,7 +1351,7 @@ async function compras() {
       const envio = new FormData();
       envio.append('archivo', archivo);
       const r = await api('/api/compras/leer-archivo', { metodo: 'POST', formulario: envio });
-      const validas = r.lineas.filter((l) => productosLista.some((p) => p.id === l.productoId));
+      const validas = r.lineas.filter(sePuede);
       if (validas.length) {
         lineas.innerHTML = '';
         validas.forEach((l) => agregar(l));

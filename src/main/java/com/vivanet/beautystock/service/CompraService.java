@@ -78,6 +78,8 @@ public class CompraService {
             inventario.entrada(producto, itemDatos.cantidad(), itemDatos.costoUnitario(), TipoMovimiento.COMPRA,
                     compra.getNumero(), null);
 
+            // Antes de cambiar el costo: sin costo es como se reconoce que nunca se ha comprado.
+            productos.activarPorCompra(producto, itemDatos.costoUnitario());
             // El costo vigente es el de la compra mas reciente.
             producto.setCosto(itemDatos.costoUnitario());
             if (datos.actualizarPrecios()) {

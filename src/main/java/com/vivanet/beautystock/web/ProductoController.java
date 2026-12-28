@@ -21,6 +21,7 @@ import com.vivanet.beautystock.dto.Dtos.CategoriaDto;
 import com.vivanet.beautystock.dto.Dtos.HistorialPrecioDto;
 import com.vivanet.beautystock.dto.Dtos.ProductoDto;
 import com.vivanet.beautystock.dto.Dtos.ProductoRequest;
+import com.vivanet.beautystock.dto.Dtos.ProductoRevistaDto;
 import com.vivanet.beautystock.service.ProductoService;
 
 import jakarta.validation.Valid;
@@ -55,6 +56,12 @@ public class ProductoController {
             @RequestParam(required = false) Long categoriaId,
             @RequestParam(defaultValue = "false") boolean soloActivos) {
         return servicio.listar(q, categoriaId, soloActivos);
+    }
+
+    /** Productos de las revistas que aun no se han comprado (para escogerlos en una compra). */
+    @GetMapping("/productos/revista")
+    public List<ProductoRevistaDto> deRevista() {
+        return servicio.deRevista();
     }
 
     @GetMapping("/productos/precio-sugerido")

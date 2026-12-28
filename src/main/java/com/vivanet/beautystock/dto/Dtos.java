@@ -64,7 +64,14 @@ public final class Dtos {
             /** Solo para sets: los productos que incluye. */
             List<@Valid ComponenteRequest> componentes,
             /** Mostrarlo en el catalogo Perla. Vacio = no cambiarlo. */
-            Boolean enPerla) {
+            Boolean enPerla,
+            /** Codigo en la revista de la marca. Vacio (null) = no cambiarlo; "" = quitarlo. */
+            @Size(max = 30) String codigoRevista) {
+    }
+
+    /** Lo minimo de un producto de revista para poder escogerlo en una compra. */
+    public record ProductoRevistaDto(Long id, String codigo, String nombre, String marca, String codigoRevista,
+            long costo) {
     }
 
     public record ComponenteRequest(@NotNull Long productoId, @Min(1) int cantidad) {
@@ -86,7 +93,9 @@ public final class Dtos {
             /** Sets: lo que incluye y cuanto costaria por separado. */
             boolean combo, List<ComponenteDto> componentes, long precioSeparado,
             /** Se vende en el catalogo de bisuteria Perla. */
-            boolean enPerla) {
+            boolean enPerla,
+            /** Codigo en la revista de la marca, si lo tiene. */
+            String codigoRevista) {
     }
 
     public record HistorialPrecioDto(LocalDateTime fecha, long precioAnterior, long precioNuevo) {

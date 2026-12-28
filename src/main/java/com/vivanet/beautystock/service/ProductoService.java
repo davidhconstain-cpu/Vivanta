@@ -20,6 +20,7 @@ import com.vivanet.beautystock.dto.Dtos.ComponenteRequest;
 import com.vivanet.beautystock.dto.Dtos.HistorialPrecioDto;
 import com.vivanet.beautystock.dto.Dtos.ProductoDto;
 import com.vivanet.beautystock.dto.Dtos.ProductoRequest;
+import com.vivanet.beautystock.dto.Dtos.ProductoRevistaDto;
 import com.vivanet.beautystock.entity.Categoria;
 import com.vivanet.beautystock.entity.ComboItem;
 import com.vivanet.beautystock.entity.HistorialPrecio;
@@ -107,6 +108,7 @@ public class ProductoService {
             }
             if (!buscado.isEmpty()) {
                 String datos = normalizar(p.getNombre() + " " + p.getCodigo() + " " + p.getMarca() + " "
+                        + (p.getCodigoRevista() != null ? p.getCodigoRevista() + " " : "")
                         + (p.getCategoria() != null ? p.getCategoria().getNombre() : ""));
                 if (!datos.contains(buscado)) {
                     continue;
@@ -174,8 +176,34 @@ public class ProductoService {
 
     @Transactional
     public ProductoDto cambiarActivo(Long id, boolean activo) {
-        buscar(id).setActivo(activo);
+        Producto p = buscar(id);
+        if (activo && !p.isActivo() && p.getPrecioVenta() <= 0 && !p.isCombo()) {
+            throw new NegocioException("Primero ponle costo y precio a «" + p.getNombre()
+                    + "» (Editar producto), o registra su compra: así se activa solo.");
+        }
+        p.setActivo(activo);
         return consultar(id);
+    }
+
+    /** Productos precargados de las revistas que todavia no se han comprado. */
+    @Transactional(readOnly = true)
+    public List<ProductoRevistaDto> deRevista() {
+        return productos.porActivar().stream().map(p -> new ProductoRevistaDto(p.getId(), p.getCodigo(),
+                p.getNombre(), p.getMarca(), p.getCodigoRevista(), p.getCosto())).toList();
+    }
+
+    /** Al comprar por primera vez un producto de revista queda activo; sin precio, se usa el sugerido. */
+    @Transactional
+    public void activarPorCompra(Producto p, long costo) {
+        if (!p.porActivar()) {
+            return;
+        }
+        if (p.getPrecioVenta() <= 0) {
+            p.setPrecioVenta(precioSugerido(costo));
+        }
+        if (p.getPrecioVenta() > 0) {
+            p.setActivo(true);
+        }
     }
 
     /** Pone o quita el producto del catalogo de bisuteria Perla. */
@@ -363,6 +391,9 @@ public class ProductoService {
         if (datos.enPerla() != null) {
             p.setEnPerla(datos.enPerla());
         }
+        if (datos.codigoRevista() != null) {
+            p.setCodigoRevista(datos.codigoRevista().isBlank() ? null : datos.codigoRevista().trim());
+        }
         p.setCategoria(datos.categoriaId() == null ? null : categorias.findById(datos.categoriaId())
                 .orElseThrow(() -> new NegocioException("Categoria no encontrada.")));
     }
@@ -418,7 +449,7 @@ public class ProductoService {
                 imgs != null ? imgs : List.of(),
                 p.getPrecioOferta(), p.getOfertaDesde(), p.getOfertaHasta(),
                 p.ofertaActiva(hoy), p.precioActual(hoy), p.isCombo(), incluye, precioSeparado,
-                p.isEnPerla());
+                p.isEnPerla(), p.getCodigoRevista());
     }
 
     /** Minusculas y sin tildes, para que "esika" encuentre "Ésika". */

@@ -14,6 +14,9 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
 
     List<Producto> findByActivoTrueOrderByNombreAsc();
 
+    @Query("select p from Producto p where p.activo = false and p.codigoRevista is not null and p.costo = 0 and p.combo = false order by p.nombre")
+    List<Producto> porActivar();
+
     /** Veces que el producto aparece en lotes, movimientos, compras, ventas, pedidos, sets o pedidos en transito. */
     @Query("""
             select (select count(l) from Lote l where l.producto.id = :id)

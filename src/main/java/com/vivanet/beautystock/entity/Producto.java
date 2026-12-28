@@ -64,6 +64,10 @@ public class Producto {
     @Column(name = "en_perla", nullable = false, columnDefinition = "boolean default false")
     private boolean enPerla;
 
+    /** Codigo del producto en la revista de la marca (Avon, Natura...). Sirve para comprarlo y encontrarlo. */
+    @Column(name = "codigo_revista", length = 30)
+    private String codigoRevista;
+
     private LocalDateTime creadoEn = LocalDateTime.now();
 
     public Long getId() { return id; }
@@ -108,5 +112,11 @@ public class Producto {
     public void setCombo(boolean combo) { this.combo = combo; }
     public boolean isEnPerla() { return enPerla; }
     public void setEnPerla(boolean enPerla) { this.enPerla = enPerla; }
+    public String getCodigoRevista() { return codigoRevista; }
+    public void setCodigoRevista(String codigoRevista) { this.codigoRevista = codigoRevista; }
+
+    /** Precargado de una revista y todavia sin comprar: no se vende hasta que llegue la primera compra. */
+    public boolean porActivar() { return !activo && codigoRevista != null && costo == 0; }
+
     public LocalDateTime getCreadoEn() { return creadoEn; }
 }

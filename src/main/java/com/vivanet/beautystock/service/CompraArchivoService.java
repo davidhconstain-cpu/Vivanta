@@ -55,7 +55,7 @@ public class CompraArchivoService {
         ayuda.add(new Object[] { Excel.negrita("Cómo llenar la plantilla de compra") });
         ayuda.add(new Object[] { "" });
         ayuda.add(new Object[] { "1. Llena la hoja «Compra»: una fila por producto, desde la fila 2. No cambies los títulos de la fila 1." });
-        ayuda.add(new Object[] { "2. Código: el código interno del producto, tal como está en Inventario." });
+        ayuda.add(new Object[] { "2. Código: el código interno (P-0001) o el código de la revista (Avon, Natura), tal como está en Inventario." });
         ayuda.add(new Object[] { "   Para conocer los códigos descarga «Lista de productos» en Entrada de mercancía." });
         ayuda.add(new Object[] { "3. Cantidad: unidades que llegaron (número entero mayor que 0)." });
         ayuda.add(new Object[] { "4. Costo unitario (opcional): lo que pagaste por cada unidad, sin puntos ni signo $." });
@@ -109,9 +109,13 @@ public class CompraArchivoService {
         }
 
         Map<String, Producto> porCodigo = new HashMap<>();
+        Map<String, List<Producto>> porRevista = new HashMap<>();
         Map<String, List<Producto>> sinCeros = new HashMap<>();
         for (Producto p : productos.findAll()) {
             porCodigo.put(clave(p.getCodigo()), p);
+            if (p.getCodigoRevista() != null) {
+                porRevista.computeIfAbsent(clave(p.getCodigoRevista()), k -> new ArrayList<>()).add(p);
+            }
             sinCeros.computeIfAbsent(sinCerosIzquierda(clave(p.getCodigo())), k -> new ArrayList<>()).add(p);
         }
 
@@ -137,6 +141,15 @@ public class CompraArchivoService {
             }
             Producto p = porCodigo.get(clave(codigo));
             if (p == null) {
+                List<Producto> deRevista = porRevista.getOrDefault(clave(codigo), List.of());
+                if (deRevista.size() > 1) {
+                    errores.add(donde + "ese código de revista lo tienen " + deRevista.size()
+                            + " productos. Usa el código interno (P-0000).");
+                    continue;
+                }
+                p = deRevista.isEmpty() ? null : deRevista.get(0);
+            }
+            if (p == null) {
                 // Excel suele quitar los ceros de la izquierda (007 -> 7): se intenta sin ellos.
                 List<Producto> parecidos = sinCeros.getOrDefault(sinCerosIzquierda(clave(codigo)), List.of());
                 p = parecidos.size() == 1 ? parecidos.get(0) : null;
@@ -149,7 +162,7 @@ public class CompraArchivoService {
                 errores.add(donde + "«" + p.getNombre() + "» es un set: registra los productos que incluye.");
                 continue;
             }
-            if (!p.isActivo()) {
+            if (!p.isActivo() && !p.porActivar()) {
                 errores.add(donde + "«" + p.getNombre() + "» está inactivo. Actívalo en Inventario para comprarlo.");
                 continue;
             }
