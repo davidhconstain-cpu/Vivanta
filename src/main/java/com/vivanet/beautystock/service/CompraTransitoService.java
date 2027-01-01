@@ -2,11 +2,17 @@ package com.vivanet.beautystock.service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.vivanet.beautystock.dto.Dtos.CompraItemRequest;
+import com.vivanet.beautystock.dto.Dtos.CompraRequest;
 import com.vivanet.beautystock.dto.Dtos.TransitoDto;
 import com.vivanet.beautystock.dto.Dtos.TransitoItemDto;
 import com.vivanet.beautystock.dto.Dtos.TransitoItemRequest;
@@ -61,6 +67,49 @@ public class CompraTransitoService {
         }
     }
 
+    /**
+     * Descuenta del pedido lo que llego en la compra indicada. Lo que falto sigue en camino si asi
+     * se pidio; si no, o si llego todo, el pedido se borra. Va en la misma transaccion de la compra:
+     * si la compra falla, el pedido queda como estaba.
+     */
+    @Transactional
+    public void recibir(CompraRequest compra, String numeroCompra) {
+        CompraTransito t = transitos.paraRecibir(compra.transitoId()).orElseThrow(() -> new NegocioException(
+                "Ese pedido en camino ya fue recibido o eliminado. Revisa las compras recibidas."));
+        // Si alguien lo cambio o recibio una parte despues de abrirlo, no se registra: se duplicaria mercancia.
+        if (compra.transitoVersion() != null && !micros(compra.transitoVersion()).equals(micros(t.getActualizadaEn()))) {
+            throw new NegocioException("El pedido " + numero(t.getId())
+                    + " cambió mientras lo recibías. Ábrelo de nuevo en Compras, En camino.");
+        }
+        Map<Long, Integer> llegaron = new HashMap<>();
+        for (CompraItemRequest i : compra.items()) {
+            llegaron.merge(i.productoId(), i.cantidad(), Integer::sum);
+        }
+        for (Iterator<CompraTransitoItem> it = t.getItems().iterator(); it.hasNext();) {
+            CompraTransitoItem item = it.next();
+            int llego = Math.min(item.getCantidad(), llegaron.getOrDefault(item.getProducto().getId(), 0));
+            llegaron.merge(item.getProducto().getId(), -llego, Integer::sum);
+            if (llego == item.getCantidad()) {
+                it.remove();
+            } else {
+                item.setCantidad(item.getCantidad() - llego);
+            }
+        }
+        if (t.getItems().isEmpty() || !Boolean.TRUE.equals(compra.faltantesSiguen())) {
+            transitos.delete(t);
+            return;
+        }
+        t.setFechaEstimada(compra.faltantesLlegan());
+        String nota = "Llegó una parte en " + numeroCompra + (t.getNota() != null ? " · " + t.getNota() : "");
+        t.setNota(nota.length() > 500 ? nota.substring(0, 500) : nota);
+        t.setActualizadaEn(LocalDateTime.now());
+    }
+
+    /** La base de datos guarda la hora hasta los microsegundos. */
+    private static LocalDateTime micros(LocalDateTime hora) {
+        return hora.truncatedTo(ChronoUnit.MICROS);
+    }
+
     private void llenar(CompraTransito t, TransitoRequest datos) {
         t.setFechaPedido(datos.fechaPedido() != null ? datos.fechaPedido() : LocalDate.now());
         t.setFechaEstimada(datos.fechaEstimada());
@@ -92,7 +141,7 @@ public class CompraTransitoService {
         int unidades = items.stream().mapToInt(TransitoItemDto::cantidad).sum();
         long total = items.stream().mapToLong(TransitoItemDto::subtotal).sum();
         return new TransitoDto(t.getId(), numero(t.getId()), t.getFechaPedido(), t.getFechaEstimada(),
-                t.getProveedor(), t.getNota(), unidades, total, t.getCreadaEn(), items);
+                t.getProveedor(), t.getNota(), unidades, total, t.getCreadaEn(), t.getActualizadaEn(), items);
     }
 
     private static String texto(String valor) {

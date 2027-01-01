@@ -433,3 +433,9 @@ details.numeros summary { cursor: pointer; font-weight: 600; min-height: 32px; }
   .barra-pedido { bottom: calc(76px + env(safe-area-inset-bottom)); padding: 12px; gap: 6px; }
 }
 .renglones > [hidden] { display: none; }
+
+/* ---------- Recibir un pedido ---------- */
+.lineas-compra .llego { grid-column: 1 / -1; font-size: 14px; color: var(--texto-suave); }
+.lineas-compra select:disabled { opacity: 1; color: var(--texto); background: var(--superficie-2); }
+.faltaron { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 12px; background: var(--superficie); }
+.faltaron[hidden] { display: none; }

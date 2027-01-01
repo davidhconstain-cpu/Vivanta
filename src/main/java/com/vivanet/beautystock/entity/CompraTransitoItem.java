@@ -44,6 +44,7 @@ public class CompraTransitoItem {
     public CompraTransito getTransito() { return transito; }
     public Producto getProducto() { return producto; }
     public int getCantidad() { return cantidad; }
+    public void setCantidad(int cantidad) { this.cantidad = cantidad; }
     public long getCostoUnitario() { return costoUnitario; }
     public long getSubtotal() { return cantidad * costoUnitario; }
     public String getDescripcion() { return descripcion; }

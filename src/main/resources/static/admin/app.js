@@ -1285,8 +1285,10 @@ function estadoCompra(c) {
 
 /** Compra anulada con "Corregir": su contenido llena el formulario al abrir la vista. */
 let compraParaCorregir = null;
-/** Pedido en transito que se abrio con "Recibir": llena el formulario y se borra al registrar la compra. */
+/** Pedido en camino que se abrio con "Recibir": se anota cuanto llego de cada producto. */
 let transitoParaRecibir = null;
+/** Pedido en camino que se abrio con "Cambiar pedido". */
+let transitoParaCambiar = null;
 
 /** Etiqueta del pedido en transito segun su fecha estimada de llegada. */
 function estadoTransito(t) {
@@ -1495,7 +1497,12 @@ function verTransito(t, recargar) {
     <tfoot><tr><th>Total</th><th class="num">${t.unidades}</th><th></th><th class="num">${cop(t.total)}</th></tr></tfoot></table></div>
     <p class="suave">Todavía no está en el inventario ni cuenta como deuda con el proveedor.</p>
     <div class="modal-pie"><button class="peligro" id="eliminar-transito">Eliminar pedido</button>
-      <button class="primario" id="recibir-transito">Recibir o cambiar</button></div>`, { grande: true });
+      <button id="cambiar-transito">Cambiar pedido</button>
+      <button class="primario" id="recibir-transito">Recibir mercancía</button></div>`, { grande: true });
+  $('#cambiar-transito', m).addEventListener('click', () => {
+    transitoParaCambiar = t;
+    location.hash = '#nueva-compra';
+  });
   $('#recibir-transito', m).addEventListener('click', () => {
     transitoParaRecibir = t;
     location.hash = '#nueva-compra';
@@ -1584,12 +1591,17 @@ async function nuevaCompra() {
   compraParaCorregir = null;
   const transito = base ? null : transitoParaRecibir;
   transitoParaRecibir = null;
-  const porArmar = base || transito ? null : pedidoPorArmar; // lo escogido en «Por pedir»
+  const cambiar = base || transito ? null : transitoParaCambiar;
+  transitoParaCambiar = null;
+  const porArmar = base || transito ? null : cambiar || pedidoPorArmar; // lo escogido en «Por pedir»
   pedidoPorArmar = null;
-  const faltantes = transito ? transito.items.filter((i) => !sePuede(i)) : [];
+  const inactivos = (transito || cambiar)?.items.filter((i) => !sePuede(i)) || [];
+  // Al recibir: cuanto se pidio de cada producto, para saber que falto.
+  const pedidas = new Map();
+  (transito?.items || []).forEach((i) => pedidas.set(i.productoId, (pedidas.get(i.productoId) || 0) + i.cantidad));
   vista().innerHTML = `
     <header class="cabecera">
-      <div><div class="titulo-numero"><h1>${porArmar ? 'Armar pedido' : transito ? 'Recibir pedido' : 'Registrar compra'}</h1>${porArmar ? '' : `<span class="etiqueta numero">${numero.numero}</span>`}</div><p class="sub"><a href="#compras">Compras</a> · ${porArmar ? 'Revisa las cantidades y guárdalo: quedará en camino' : 'La mercancía entra al inventario al registrarla'}</p></div>
+      <div><div class="titulo-numero"><h1>${cambiar ? 'Cambiar pedido ' + cambiar.numero : porArmar ? 'Armar pedido' : transito ? 'Recibir pedido' : 'Registrar compra'}</h1>${porArmar ? '' : `<span class="etiqueta numero">${numero.numero}</span>`}</div><p class="sub"><a href="#compras">Compras</a> · ${cambiar ? 'Ajusta lo que pediste; sigue en camino' : porArmar ? 'Revisa las cantidades y guárdalo: quedará en camino' : transito ? 'Anota cuánto llegó de cada producto' : 'La mercancía entra al inventario al registrarla'}</p></div>
       <div class="acciones">
         <button type="button" id="bajar-productos">Lista de productos</button>
         <button type="button" id="bajar-plantilla">${icono('archivo', 18)}Descargar plantilla</button>
@@ -1602,13 +1614,13 @@ async function nuevaCompra() {
         ${comprables.length ? '' : '<div class="aviso-caja">Primero crea tus productos en <a href="#inventario">Inventario</a>; luego registra aquí lo que llega.</div>'}
         ${base ? `<div class="aviso-caja">La compra ${base.numero} quedó anulada. Corrige lo que estaba mal y registra: quedará como compra nueva.
           ${base.pagado ? ` Ya le habías pagado ${cop(base.pagado)} al proveedor; ese valor aparece como pagado.` : ''}</div>` : ''}
-        ${transito ? `<div class="aviso-caja">Estás recibiendo el pedido <strong>${transito.numero}</strong>${transito.proveedor ? ' de ' + esc(transito.proveedor) : ''}.
-          Ajusta las cantidades a lo que <strong>realmente llegó</strong>, completa el pago y pulsa «Registrar compra»: en ese momento entra al inventario.
-          ${faltantes.length ? `<br><strong>Ojo:</strong> ${faltantes.map((i) => esc(i.productoNombre)).join(', ')} está(n) inactivo(s) y no se cargaron; actívalos en Inventario si llegaron.` : ''}
-          <div style="margin-top:8px"><button type="button" class="pequeno" id="cancelar-recibir">No recibir ahora</button></div></div>` : ''}
+        ${transito ? `<div class="aviso-caja"><div>Estás recibiendo el pedido <strong>${transito.numero}</strong>${transito.proveedor ? ' de ' + esc(transito.proveedor) : ''}.
+          En «Llegó» escribe lo que <strong>realmente llegó</strong>; si un producto no llegó, pon 0. Solo eso entra al inventario y se cobra.
+          <div class="fila" style="margin-top:8px"><button type="button" class="pequeno" id="todo-cero">Poner todo en 0</button><button type="button" class="pequeno" id="todo-llego">Llegó todo</button><button type="button" class="pequeno" id="cancelar-recibir">No recibir ahora</button></div></div></div>` : ''}
+        ${inactivos.length ? `<div class="aviso-caja"><div><strong>Ojo:</strong> ${inactivos.map((i) => esc(i.productoNombre)).join(', ')}: desactivado(s) en Inventario. ${transito ? 'Si llegaron, actívalos antes de recibir; si no, cuentan como que faltaron.' : 'Siguen en el pedido.'}</div></div>` : ''}
         <form id="form-compra" class="pila">
           <section class="tarjeta"><h2>Proveedor</h2><div class="campos">
-            <label>Fecha <input type="date" name="fecha" value="${base ? base.fecha : hoyISO()}"></label>
+            <label>Fecha <input type="date" name="fecha" value="${base ? base.fecha : cambiar ? cambiar.fechaPedido : hoyISO()}"></label>
             <label>Proveedor (opcional, texto libre) <input name="proveedor" value="${esc(base?.proveedor ?? transito?.proveedor ?? porArmar?.proveedor)}" placeholder="Ej. Distribuidora Andina"></label>
           </div></section>
           <section class="tarjeta">
@@ -1641,9 +1653,12 @@ async function nuevaCompra() {
         <section class="destacada total-compra">
           <h2 class="rotulo">${porArmar ? 'Total del pedido' : 'Total de la compra'}</h2><div class="cifra-grande" id="r-total">$0</div>
           <div class="renglones"><div><span id="r-unidades"></span></div><div ${porArmar ? 'hidden' : ''}><span>Pagado ahora</span><span id="r-pagado">$0</span></div><div ${porArmar ? 'hidden' : ''}><span>Queda debiendo</span><span id="r-saldo">$0</span></div></div>
-          ${porArmar ? '' : `<button class="primario ancho-total" id="registrar-compra" form="form-compra" style="min-height:52px" ${comprables.length ? '' : 'disabled'}>${transito ? 'Registrar compra (ya llegó)' : 'Registrar compra'}</button>`}
-          <button type="button" class="ancho-total ${porArmar ? 'primario' : ''}" id="guardar-transito" style="white-space:normal;${porArmar ? 'min-height:52px' : ''}" ${comprables.length ? '' : 'disabled'}>${transito ? 'Guardar cambios (sigue en camino)' : porArmar ? 'Guardar pedido (en camino)' : 'Guardar en camino (aún no llega)'}</button>
-          <p style="font-size:14px;margin:0">«En camino» guarda el pedido sin tocar el inventario ni las cuentas. Cuando llegue, lo abres en Compras y lo registras.</p>
+          ${transito ? `<div class="faltaron" id="faltaron" hidden><strong id="faltaron-texto"></strong>
+            <fieldset class="opciones"><legend>¿Qué pasa con lo que faltó?</legend>${pastillas('faltantes', [['SIGUEN', 'Sigue en camino'], ['NO', 'Ya no llega']], 'SIGUEN')}</fieldset>
+            <label id="campo-llegan">¿Cuándo llega? (opcional) <input type="date" id="faltantes-llegan" min="${hoyISO()}"></label></div>` : ''}
+          ${porArmar ? '' : `<button class="primario ancho-total" id="registrar-compra" form="form-compra" style="min-height:52px" ${comprables.length ? '' : 'disabled'}>${transito ? 'Recibir y registrar compra' : 'Registrar compra'}</button>`}
+          <button type="button" class="ancho-total ${porArmar ? 'primario' : ''}" id="guardar-transito" ${transito ? 'hidden' : ''} style="white-space:normal;${porArmar ? 'min-height:52px' : ''}" ${comprables.length ? '' : 'disabled'}>${cambiar ? 'Guardar cambios' : porArmar ? 'Guardar pedido (en camino)' : 'Guardar en camino (aún no llega)'}</button>
+          <p style="font-size:14px;margin:0" ${transito ? 'hidden' : ''}>«En camino» guarda el pedido sin tocar el inventario ni las cuentas. Cuando llegue, lo abres en Compras y lo registras.</p>
         </section>
       </aside>
     </div>`;
@@ -1653,7 +1668,21 @@ async function nuevaCompra() {
   const opciones = productosLista.map((p) => `<option value="${p.id}" data-costo="${p.costo}">${esc(p.nombre)} · ${esc(p.codigo)}</option>`).join('');
   const total = () => $$('.linea', lineas).reduce((s, l) => s + Number(l.querySelector('[name=cantidad]').value || 0) * Number(l.querySelector('[name=costo]').value || 0), 0);
   const estado = () => form.querySelector('[name=estadoPago]:checked').value;
+  /** Al recibir: lo que se pidio y no llego, sumando por producto. */
+  const loQueFalto = () => [...pedidas].map(([id, pedido]) => ({ id, falta: pedido - $$('.linea', lineas)
+    .filter((l) => Number(l.querySelector('select').value) === id).reduce((s, l) => s + Number(l.querySelector('[name=cantidad]').value || 0), 0) })).filter((x) => x.falta > 0);
   const refrescar = () => {
+    if (transito) {
+      const falto = loQueFalto();
+      $$('.linea[data-pedida]', lineas).forEach((l) => {
+        const diferencia = Number(l.dataset.pedida) - Number(l.querySelector('[name=cantidad]').value || 0);
+        l.querySelector('.llego').innerHTML = `Pediste ${l.dataset.pedida}${diferencia > 0 ? ` · <span class="texto-perdida">${diferencia === 1 ? 'faltó' : 'faltaron'} ${diferencia}</span>` : diferencia < 0 ? ` · <span class="texto-aviso">${diferencia === -1 ? 'llegó 1' : 'llegaron ' + -diferencia} de más</span>` : ''}`;
+      });
+      const unidadesFalto = falto.reduce((s, x) => s + x.falta, 0);
+      $('#faltaron').hidden = !falto.length;
+      $('#faltaron-texto').textContent = `${unidadesFalto === 1 ? 'Faltó' : 'Faltaron'} ${plural(unidadesFalto, 'unidad', 'unidades')} de ${plural(falto.length, 'producto', 'productos')}`;
+      $('#campo-llegan').hidden = $('[name=faltantes]:checked').value === 'NO';
+    }
     $$('.linea', lineas).forEach((l) => {
       const costo = Number(l.querySelector('[name=costo]').value || 0);
       l.querySelector('.subtotal').textContent = cop(Number(l.querySelector('[name=cantidad]').value || 0) * costo);
@@ -1664,7 +1693,7 @@ async function nuevaCompra() {
       if (!aviso.hidden) aviso.innerHTML = `${icono('alerta')}<span>Hoy se vende a ${cop(p.precioActual)}, ${costo > p.precioActual ? 'menos que' : 'lo mismo que'} este costo. ${porArmar ? 'Cuando lo recibas podrás subirlo al precio sugerido.' : 'Para subirlo al precio sugerido, marca abajo «Actualizar el precio de venta».'}</span>`;
     });
     const unidades = $$('[name=cantidad]', lineas).reduce((s, c) => s + Number(c.value || 0), 0);
-    const cuantos = $$('.linea', lineas).length;
+    const cuantos = $$('.linea', lineas).filter((l) => !transito || Number(l.querySelector('[name=cantidad]').value)).length;
     $('#r-unidades').textContent = `${cuantos} producto${cuantos === 1 ? '' : 's'} · ${unidades} unidad${unidades === 1 ? '' : 'es'}${Number(form.costosAdicionales.value) ? ` · aparte, ${cop(Number(form.costosAdicionales.value))} de costos adicionales` : ''}`;
     const t = total();
     const e = estado();
@@ -1676,6 +1705,7 @@ async function nuevaCompra() {
     $('#r-saldo').textContent = cop(t - pagado);
     return { t, pagado };
   };
+  const lineaDe = (id) => $$('.linea', lineas).find((l) => Number(l.querySelector('select').value) === id);
   const agregar = (previo = null) => {
     if (!productosLista.length && !previo) return;
     const linea = document.createElement('div');
@@ -1692,6 +1722,19 @@ async function nuevaCompra() {
     sel.addEventListener('change', ponerCosto);
     linea.querySelector('button').addEventListener('click', () => { linea.remove(); refrescar(); });
     linea.dataset.descripcion = previo?.descripcion || '';
+    // Producto del pedido que se recibe: no se quita ni se cambia, se escribe cuanto llego (puede ser 0).
+    if (previo && pedidas.has(previo.productoId) && !lineaDe(previo.productoId)) {
+      const cantidad = linea.querySelector('[name=cantidad]');
+      linea.dataset.pedida = pedidas.get(previo.productoId);
+      sel.disabled = true;
+      cantidad.min = 0;
+      cantidad.required = true;
+      cantidad.parentElement.firstChild.textContent = 'Llegó ';
+      linea.querySelector('button').remove();
+      const nota = document.createElement('div');
+      nota.className = 'llego';
+      linea.append(nota);
+    }
     lineas.append(linea);
     if (previo) {
       sel.value = previo.productoId;
@@ -1717,6 +1760,13 @@ async function nuevaCompra() {
   };
   const escoger = (id) => {
     const p = comprables.find((x) => x.id === id);
+    if (transito && lineaDe(id)) { // ya esta en el pedido: se lleva a su renglon
+      buscador.value = '';
+      resultados.hidden = true;
+      lineaDe(id).querySelector('[name=cantidad]').select();
+      lineaDe(id).scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
     // Si solo esta la linea vacia del comienzo (sin tocar), se reemplaza.
     const primera = $$('.linea', lineas);
     if (primera.length === 1 && primera[0].dataset.vacia) primera[0].remove();
@@ -1738,7 +1788,14 @@ async function nuevaCompra() {
   form.addEventListener('input', refrescar);
   form.addEventListener('change', refrescar);
   if (base) base.items.filter(sePuede).forEach((i) => agregar(i));
-  if (transito) transito.items.filter(sePuede).forEach((i) => agregar(i));
+  if (transito) {
+    // Si un producto venia en dos renglones del pedido, se recibe en uno solo.
+    transito.items.filter((i) => sePuede(i) && !lineaDe(i.productoId)).forEach((i) => agregar({ ...i, cantidad: pedidas.get(i.productoId) }));
+    const ponerTodo = (valor) => { $$('.linea[data-pedida]', lineas).forEach((l) => { l.querySelector('[name=cantidad]').value = valor(l); }); refrescar(); };
+    $('#todo-cero').addEventListener('click', () => ponerTodo(() => 0));
+    $('#todo-llego').addEventListener('click', () => ponerTodo((l) => l.dataset.pedida));
+    $$('[name=faltantes]').forEach((r) => r.addEventListener('change', refrescar));
+  }
   if (porArmar) porArmar.items.filter(sePuede).forEach((i) => agregar(i));
   if (!$$('.linea', lineas).length) {
     agregar();
@@ -1761,21 +1818,22 @@ async function nuevaCompra() {
     }));
     if (!items.length) return avisar('Agrega al menos un producto', 'error');
     if (items.some((i) => !(i.cantidad >= 1))) return avisar('Revisa las cantidades: deben ser 1 o más', 'error');
-    const m = abrirModal(transito ? 'Actualizar pedido ' + transito.numero : 'Guardar pedido en camino', `
+    const fuera = cambiar ? inactivos.map(({ productoId, cantidad, costoUnitario, descripcion }) => ({ productoId, cantidad, costoUnitario, descripcion })) : []; // los desactivados no se ven, pero siguen en el pedido
+    const m = abrirModal(cambiar ? 'Cambiar pedido ' + cambiar.numero : 'Guardar pedido en camino', `
       <form id="form-transito" style="display:flex;flex-direction:column;gap:12px">
         <p>${items.length} producto(s) · ${items.reduce((s, i) => s + i.cantidad, 0)} unidades · ${cop(total())}. No entra al inventario ni se registra pago hasta que lo recibas.</p>
-        <label>Llegada estimada (opcional) <input type="date" name="fechaEstimada" value="${transito?.fechaEstimada || ''}"></label>
-        <label>Nota (opcional) <input name="nota" maxlength="500" value="${esc(transito?.nota)}" placeholder="Ej. guía 12345, pagado por adelantado"></label>
+        <label>Llegada estimada (opcional) <input type="date" name="fechaEstimada" value="${cambiar?.fechaEstimada || ''}"></label>
+        <label>Nota (opcional) <input name="nota" maxlength="500" value="${esc(cambiar?.nota)}" placeholder="Ej. guía 12345, pagado por adelantado"></label>
       </form>
       <div class="modal-pie"><button data-cerrar>Volver</button><button class="primario" form="form-transito">Guardar</button></div>`);
     $('#form-transito', m).addEventListener('submit', (e) => {
       e.preventDefault();
       const extra = leerFormulario(e.target);
       intentar(async () => {
-        const datos = { fechaPedido: transito?.fechaPedido || form.fecha.value || null, fechaEstimada: extra.fechaEstimada || null,
-          proveedor: form.proveedor.value, nota: extra.nota, items };
-        const t = transito
-          ? await api('/api/compras/transito/' + transito.id, { metodo: 'PUT', datos })
+        const datos = { fechaPedido: form.fecha.value || null, fechaEstimada: extra.fechaEstimada || null,
+          proveedor: form.proveedor.value, nota: extra.nota, items: [...items, ...fuera] };
+        const t = cambiar
+          ? await api('/api/compras/transito/' + cambiar.id, { metodo: 'PUT', datos })
           : await api('/api/compras/transito', { metodo: 'POST', datos });
         cerrarModal();
         items.forEach((i) => paraPedir.delete(i.productoId));
@@ -1801,6 +1859,7 @@ async function nuevaCompra() {
       if (validas.length) {
         lineas.innerHTML = '';
         validas.forEach((l) => agregar(l));
+        if (transito) transito.items.filter((i) => sePuede(i) && !lineaDe(i.productoId)).forEach((i) => agregar({ ...i, cantidad: 0 }));
         refrescar();
       }
       const unidades = validas.reduce((s, l) => s + l.cantidad, 0);
@@ -1808,7 +1867,7 @@ async function nuevaCompra() {
       const sinCosto = validas.filter((l) => !l.costoDelArchivo).length;
       abrirModal('Archivo de compra', `
         ${validas.length ? `<p><strong>${validas.length} producto(s)</strong> · ${unidades} unidades · ${cop(valor)} cargados en el formulario.</p>
-          <p class="suave">Todavía no se ha registrado nada: revisa el formulario, completa proveedor y pago, y pulsa «Registrar compra».</p>
+          <p class="suave">Todavía no se ha registrado nada: revisa el formulario, completa proveedor y pago, y pulsa «${transito ? 'Recibir y registrar compra' : 'Registrar compra'}».</p>
           ${sinCosto ? `<p class="suave">${sinCosto} producto(s) sin costo en el archivo: se puso su costo actual.</p>` : ''}
           <div class="tabla-contenedor"><table><thead><tr><th>Fila</th><th>Producto</th><th class="num">Cant.</th><th class="num">Costo</th><th>Descripción</th></tr></thead>
           <tbody>${validas.map((l) => `<tr><td>${l.fila}</td><td>${esc(l.productoNombre)} <span class="suave">· ${esc(l.codigo)}</span></td>
@@ -1825,8 +1884,11 @@ async function nuevaCompra() {
       productoId: Number(l.querySelector('select').value),
       cantidad: Number(l.querySelector('[name=cantidad]').value),
       costoUnitario: Number(l.querySelector('[name=costo]').value),
-    }));
-    if (!items.length) return avisar('Agrega al menos un producto', 'error');
+    })).filter((i) => !transito || i.cantidad > 0);
+    if (!items.length) return avisar(transito ? 'No hay nada para recibir: todo está en 0' : 'Agrega al menos un producto', 'error');
+    const falto = transito ? loQueFalto().reduce((s, x) => s + x.falta, 0) : 0;
+    const siguen = falto > 0 && $('[name=faltantes]:checked').value === 'SIGUEN';
+    if (falto && !siguen && !confirm(`${plural(falto, 'unidad que faltó ya no llegará', 'unidades que faltaron ya no llegarán')} y el pedido se cerrará. ¿Continuar?`)) return;
     const { pagado } = refrescar();
     intentar(async () => {
       const c = await api('/api/compras', { metodo: 'POST', datos: {
@@ -1835,13 +1897,15 @@ async function nuevaCompra() {
         montoPagado: pagado, metodoPago: form.querySelector('[name=metodoPago]:checked').value,
         fechaVencimiento: estado() === 'PAGADA' ? null : form.fechaVencimiento.value || null,
         actualizarPrecios: form.actualizarPrecios.checked,
-        transitoId: transito ? transito.id : null,
+        transitoId: transito ? transito.id : null, transitoVersion: transito?.version || null,
+        faltantesSiguen: siguen, faltantesLlegan: siguen ? $('#faltantes-llegan').value || null : null,
       } });
       avisar(base ? `Compra corregida: ahora es la ${c.numero} (la ${base.numero} quedó anulada).`
+        : siguen ? `Compra ${c.numero} registrada. ${plural(falto, 'unidad sigue', 'unidades siguen')} en camino en el ${transito.numero}.`
         : transito ? `Pedido ${transito.numero} recibido: compra ${c.numero} registrada. Inventario actualizado.`
         : `Compra ${c.numero} registrada. Inventario actualizado.`);
       items.forEach((i) => paraPedir.delete(i.productoId));
-      irACompras('recibidas');
+      irACompras(siguen ? 'en-camino' : 'recibidas');
     });
   });
 

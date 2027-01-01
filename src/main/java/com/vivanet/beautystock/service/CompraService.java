@@ -21,7 +21,6 @@ import com.vivanet.beautystock.entity.PagoCompra;
 import com.vivanet.beautystock.entity.Producto;
 import com.vivanet.beautystock.entity.TipoMovimiento;
 import com.vivanet.beautystock.repository.CompraRepository;
-import com.vivanet.beautystock.repository.CompraTransitoRepository;
 import com.vivanet.beautystock.repository.LoteRepository;
 
 /** Entrada de mercancia: crea la compra, sus lotes y los pagos al proveedor. */
@@ -33,10 +32,10 @@ public class CompraService {
     private final ProductoService productos;
     private final InventarioService inventario;
     private final ConsecutivoService consecutivos;
-    private final CompraTransitoRepository transitos;
+    private final CompraTransitoService transitos;
 
     public CompraService(CompraRepository compras, LoteRepository lotes, ProductoService productos,
-            InventarioService inventario, ConsecutivoService consecutivos, CompraTransitoRepository transitos) {
+            InventarioService inventario, ConsecutivoService consecutivos, CompraTransitoService transitos) {
         this.compras = compras;
         this.lotes = lotes;
         this.productos = productos;
@@ -47,16 +46,13 @@ public class CompraService {
 
     @Transactional
     public CompraDto registrar(CompraRequest datos) {
-        // Recibir un pedido en transito: se borra primero. Si ya no existe (otra persona lo recibio
-        // al mismo tiempo o se elimino), no se registra nada, para no duplicar la mercancia.
-        if (datos.transitoId() != null) {
-            transitos.borrarItems(datos.transitoId());
-            if (transitos.borrar(datos.transitoId()) == 0) {
-                throw new NegocioException("Ese pedido en tránsito ya fue recibido o eliminado. Revisa las compras recientes.");
-            }
-        }
         Compra compra = new Compra();
         compra.setNumero(consecutivos.siguiente("C"));
+        // Recibir un pedido en camino: si ya no existe o cambio (otra persona lo recibio al mismo
+        // tiempo), no se registra nada, para no duplicar la mercancia.
+        if (datos.transitoId() != null) {
+            transitos.recibir(datos, compra.getNumero());
+        }
         compra.setFecha(datos.fecha() != null ? datos.fecha() : LocalDate.now());
         compra.setProveedor(textoOpcional(datos.proveedor()));
         compra.setCostosAdicionales(datos.costosAdicionales());

@@ -143,8 +143,10 @@ public final class Dtos {
             MetodoPago metodoPago,
             LocalDate fechaVencimiento,
             boolean actualizarPrecios,
-            /** Si se esta recibiendo un pedido en transito: su id (se borra al registrar la compra). */
-            Long transitoId) {
+            /** Si se esta recibiendo un pedido en transito: su id y la version que se vio en pantalla. */
+            Long transitoId, LocalDateTime transitoVersion,
+            /** Lo que no llego: si sigue en camino (o ya no llega) y cuando se espera. */
+            Boolean faltantesSiguen, LocalDate faltantesLlegan) {
     }
 
     public record CompraItemDto(Long productoId, String productoCodigo, String productoNombre,
@@ -190,7 +192,8 @@ public final class Dtos {
 
     public record TransitoDto(Long id, String numero, LocalDate fechaPedido, LocalDate fechaEstimada,
             String proveedor, String nota, int unidades, long total, LocalDateTime creadaEn,
-            List<TransitoItemDto> items) {
+            /** Cambia cada vez que el pedido se modifica o se recibe una parte. */
+            LocalDateTime version, List<TransitoItemDto> items) {
     }
 
     // ---------- Clientes ----------
