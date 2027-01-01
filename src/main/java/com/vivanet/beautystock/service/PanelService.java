@@ -136,9 +136,18 @@ public class PanelService {
                     Pesos.formato(g.valor()) + " · márcalo como pagado", "gastos");
         }
         long pendientes = pedidos.countByEstado(EstadoPedido.PENDIENTE);
-        if (pendientes > 0) {
-            alertas.add(0, new AlertaDto("pedido", pendientes + " pedido(s) del catálogo por confirmar",
+        long demorados = pedidos.countByEstadoAndFechaHoraBefore(EstadoPedido.PENDIENTE,
+                PedidoService.limiteParaConfirmar());
+        long nuevos = pendientes - demorados;
+        if (nuevos > 0) {
+            alertas.add(0, new AlertaDto("pedido", nuevos == 1 ? "1 pedido del catálogo por confirmar"
+                    : nuevos + " pedidos del catálogo por confirmar",
                     "Las unidades quedan reservadas hasta que confirmes o canceles", "Nuevo", "pedidos"));
+        }
+        if (demorados > 0) {
+            alertas.add(0, new AlertaDto("pedido-demorado", demorados == 1 ? "1 pedido lleva más de 24 horas sin confirmar"
+                    : demorados + " pedidos llevan más de 24 horas sin confirmar",
+                    "Sus unidades siguen reservadas: confírmalos o cancélalos", "Demorado", "pedidos"));
         }
         Configuracion config = configuracion.obtener();
         boolean whatsappConfigurado = config.getWhatsapp() != null && !config.getWhatsapp().isBlank();

@@ -264,13 +264,18 @@ public final class Dtos {
     public record PedidoDto(Long id, String numero, LocalDateTime fechaHora, String nombreCliente, String telefono,
             TipoEntrega tipoEntrega, FormaPagoPedido formaPago, String direccion, String observaciones,
             long subtotal, long costoDomicilio,
-            long total, EstadoPedido estado, Long ventaId, String ventaNumero, List<PedidoItemDto> items) {
+            long total, EstadoPedido estado, Long ventaId, String ventaNumero,
+            /** Lo pagado y lo que falta de su venta; en saldo va 0 si no hay venta o esta anulada. */
+            long pagado, long saldo,
+            /** Pendiente de confirmar hace mas de 24 horas. */
+            boolean demorado, List<PedidoItemDto> items) {
     }
 
     public record PedidoCreadoDto(String numero, long total, String whatsappUrl) {
     }
 
-    public record EstadoPedidoRequest(@NotNull EstadoPedido estado) {
+    /** El pago es opcional: lo que el cliente entrego al confirmar o al recibir el pedido. */
+    public record EstadoPedidoRequest(@NotNull EstadoPedido estado, @Valid PagoRequest pago) {
     }
 
     // ---------- Configuracion y catalogo ----------

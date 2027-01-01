@@ -55,6 +55,6 @@ public class PedidoController {
 
     @PostMapping("/api/pedidos/{id}/estado")
     public PedidoDto cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoPedidoRequest datos) {
-        return servicio.cambiarEstado(id, datos.estado());
+        return servicio.cambiarEstado(id, datos.estado(), datos.pago());
     }
 }

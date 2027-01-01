@@ -2,6 +2,7 @@ package com.vivanet.beautystock.service;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.vivanet.beautystock.dto.Dtos.PagoRequest;
 import com.vivanet.beautystock.dto.Dtos.PedidoCreadoDto;
 import com.vivanet.beautystock.dto.Dtos.PedidoDto;
 import com.vivanet.beautystock.dto.Dtos.PedidoItemDto;
@@ -38,6 +40,9 @@ import com.vivanet.beautystock.repository.PedidoRepository;
  */
 @Service
 public class PedidoService {
+
+    /** Despues de estas horas sin confirmar, el pedido se avisa en el Inicio. */
+    static final int HORAS_PARA_CONFIRMAR = 24;
 
     private final PedidoRepository pedidos;
     private final ProductoService productos;
@@ -132,11 +137,16 @@ public class PedidoService {
         return new PedidoCreadoDto(pedido.getNumero(), pedido.getTotal(), url);
     }
 
+    /** Cambia el estado y, si el cliente pago en ese momento, registra el pago en la venta del pedido. */
     @Transactional
-    public PedidoDto cambiarEstado(Long id, EstadoPedido nuevo) {
-        Pedido pedido = pedidos.findById(id).orElseThrow(() -> new NegocioException("Pedido no encontrado."));
+    public PedidoDto cambiarEstado(Long id, EstadoPedido nuevo, PagoRequest pago) {
+        Pedido pedido = pedidos.paraCambiar(id).orElseThrow(() -> new NegocioException("Pedido no encontrado."));
         EstadoPedido actual = pedido.getEstado();
         if (actual == nuevo) {
+            if (pago != null) {
+                throw new NegocioException("El pedido " + pedido.getNumero()
+                        + " ya había cambiado de estado. Revisa si el pago quedó registrado.");
+            }
             return aDto(pedido);
         }
         if (actual == EstadoPedido.CANCELADO || actual == EstadoPedido.ENTREGADO) {
@@ -144,6 +154,9 @@ public class PedidoService {
         }
         if (nuevo == EstadoPedido.PENDIENTE) {
             throw new NegocioException("Un pedido no puede volver a pendiente.");
+        }
+        if (pago != null && nuevo == EstadoPedido.CANCELADO) {
+            throw new NegocioException("No se puede registrar un pago al cancelar el pedido.");
         }
 
         if (actual == EstadoPedido.PENDIENTE && nuevo != EstadoPedido.CANCELADO) {
@@ -168,6 +181,10 @@ public class PedidoService {
             pedido.setEstado(nuevo);
         } else {
             pedido.setEstado(nuevo);
+        }
+        if (pago != null) {
+            // Si el pago no es valido, tampoco cambia el estado.
+            ventas.abonar(pedido.getVenta().getId(), pago);
         }
         return aDto(pedido);
     }
@@ -213,6 +230,11 @@ public class PedidoService {
         return m.toString();
     }
 
+    /** Un pedido pendiente anterior a esta hora ya esta demorado. */
+    static LocalDateTime limiteParaConfirmar() {
+        return LocalDateTime.now().minusHours(HORAS_PARA_CONFIRMAR);
+    }
+
     private PedidoDto aDto(Pedido p) {
         List<PedidoItemDto> items = p.getItems().stream()
                 .map(i -> new PedidoItemDto(i.getProducto().getId(), i.getProducto().getNombre(), i.getCantidad(),
@@ -222,6 +244,8 @@ public class PedidoService {
                 p.getTipoEntrega(), p.getFormaPago(), p.getDireccion(), p.getObservaciones(), p.getSubtotal(),
                 p.getCostoDomicilio(),
                 p.getTotal(), p.getEstado(), p.getVenta() != null ? p.getVenta().getId() : null,
-                p.getVenta() != null ? p.getVenta().getNumero() : null, items);
+                p.getVenta() != null ? p.getVenta().getNumero() : null,
+                p.getVenta() != null ? p.getVenta().getPagado() : 0, p.getVenta() != null ? p.getVenta().getSaldo() : 0,
+                p.getEstado() == EstadoPedido.PENDIENTE && p.getFechaHora().isBefore(limiteParaConfirmar()), items);
     }
 }

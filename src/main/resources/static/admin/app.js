@@ -388,7 +388,7 @@ function cambiarTema() {
 
 const ALERTA_ESTILO = {
   stock: ['caja', '', 'Pedir'], agotado: ['caja', 'rosa', 'Pedir'], transito: ['camion', 'rosa', 'Ver'], 'por-vencer': ['reloj', '', 'Ver'],
-  vencido: ['reloj', 'rosa', 'Ver'], pedido: ['chat', '', 'Ver pedidos'], perdida: ['alerta', 'rosa', 'Revisar'],
+  vencido: ['reloj', 'rosa', 'Ver'], pedido: ['chat', '', 'Ver pedidos'], 'pedido-demorado': ['reloj', 'rosa', 'Ver pedidos'], perdida: ['alerta', 'rosa', 'Revisar'],
 };
 
 /** Junta las alertas repetidas (decenas de agotados) en una sola linea, para que lo urgente quede a la vista. */
@@ -2533,15 +2533,17 @@ async function pedidos() {
     <div class="chips" role="group" aria-label="Filtrar pedidos">
       <button type="button" class="chip" data-filtro="activos" aria-pressed="true">En curso</button>
       <button type="button" class="chip" data-filtro="PENDIENTE" aria-pressed="false">Pendientes</button>
+      <button type="button" class="chip" data-filtro="por-cobrar" aria-pressed="false">Por cobrar</button>
       <button type="button" class="chip" data-filtro="todos" aria-pressed="false">Todos</button>
     </div>
     <div id="lista" class="lista-pedidos"></div>`;
   let filtro = 'activos';
   const cargar = () => intentar(async () => {
-    const lista = (await api('/api/pedidos')).filter((p) => filtro === 'todos' || (filtro === 'activos' ? !['ENTREGADO', 'CANCELADO'].includes(p.estado) : p.estado === filtro));
+    const lista = (await api('/api/pedidos')).filter((p) => filtro === 'todos' || (filtro === 'por-cobrar' ? p.saldo > 0 : filtro === 'activos' ? !['ENTREGADO', 'CANCELADO'].includes(p.estado) : p.estado === filtro)).sort((a, b) => b.demorado - a.demorado); // los demorados primero
     $('#lista').innerHTML = lista.map((p) => `<article class="tarjeta pedido-tarjeta">
       <div class="fila"><strong style="font-size:1.05rem">${p.numero}</strong><span class="espacio"></span><span class="etiqueta ${ESTADOS[p.estado][1]}">${ESTADOS[p.estado][0]}</span></div>
       <div class="suave">${fechaHora(p.fechaHora)}</div>
+      ${p.demorado ? '<div class="texto-aviso"><strong>Más de 24 horas sin confirmar</strong></div>' : ''}
       <div><strong>${esc(p.nombreCliente)}</strong> · ${esc(p.telefono)}</div>
       <div>${p.tipoEntrega === 'DOMICILIO' ? 'Domicilio: ' + esc(p.direccion) : 'Recoge en tienda'}</div>
       ${p.formaPago ? `<div class="suave">${FORMAS_PAGO[p.formaPago]}</div>` : ''}
@@ -2549,12 +2551,15 @@ async function pedidos() {
       ${p.costoDomicilio ? `<div class="suave">Domicilio ${cop(p.costoDomicilio)}</div>` : ''}
       ${p.observaciones ? `<div class="suave">“${esc(p.observaciones)}”</div>` : ''}
       <div class="fila"><span class="cifra" style="font-size:1.6rem">${cop(p.total)}</span><span class="espacio"></span>${p.ventaNumero ? `<button class="pequeno" data-venta="${p.ventaId}">${p.ventaNumero}</button>` : ''}</div>
+      ${pagoPedido(p)}
       <div class="fila">
         ${SIGUIENTE[p.estado] ? `<button class="primario pequeno" data-estado="${SIGUIENTE[p.estado]}" data-id="${p.id}">${p.estado === 'PENDIENTE' ? 'Confirmar' : 'Marcar: ' + ESTADOS[SIGUIENTE[p.estado]][0]}</button>` : ''}
+        ${p.saldo > 0 ? `<button class="pequeno" data-cobrar="${p.id}">Registrar pago</button>` : ''}
         ${!['ENTREGADO', 'CANCELADO'].includes(p.estado) ? `<button class="pequeno peligro" data-estado="CANCELADO" data-id="${p.id}">Cancelar</button>` : ''}
         <a class="boton pequeno" target="_blank" rel="noopener" href="https://wa.me/${telWa(p.telefono)}?text=${encodeURIComponent(`Hola ${p.nombreCliente}, te escribimos de ${negocio.nombreNegocio} sobre tu pedido ${p.numero}.`)}">WhatsApp</a>
       </div></article>`).join('') || '<div class="tarjeta vacio">No hay pedidos.</div>';
     $$('[data-estado]').forEach((b) => b.addEventListener('click', () => cambiarEstadoPedido(lista.find((p) => p.id === Number(b.dataset.id)), b.dataset.estado, cargar)));
+    $$('[data-cobrar]').forEach((b) => b.addEventListener('click', () => pedirPago(lista.find((p) => p.id === Number(b.dataset.cobrar)), null, cargar)));
     $$('[data-venta]').forEach((b) => b.addEventListener('click', () => intentar(() => verVenta(b.dataset.venta, cargar))));
   });
   $$('[data-filtro]').forEach((b) => b.addEventListener('click', () => {
@@ -2565,16 +2570,82 @@ async function pedidos() {
   await cargar();
 }
 
+/** Linea de la tarjeta: cuanto ha pagado el cliente y cuanto falta. */
+function pagoPedido(p) {
+  if (!p.ventaNumero) return '';
+  if (p.estado === 'CANCELADO') return p.pagado ? `<div class="suave">Había pagado ${cop(p.pagado)}</div>` : '';
+  if (!p.saldo) return p.pagado >= p.total ? '<div><span class="etiqueta ok">Pagado</span></div>' : '<div class="suave">Venta anulada</div>';
+  return `<div><span class="etiqueta bajo">Por cobrar ${cop(p.saldo)}</span>${p.pagado ? ` <span class="suave">ya pagó ${cop(p.pagado)}</span>` : ''}</div>`;
+}
+
 function cambiarEstadoPedido(p, estado, recargar) {
-  if (estado === 'CANCELADO' && !confirm(`¿Cancelar el pedido ${p.numero}?${p.ventaNumero ? ' La venta ' + p.ventaNumero + ' se anulará y las unidades volverán al inventario.' : ''}`)) return;
+  if (estado === 'CANCELADO') {
+    if (!confirm(`¿Cancelar el pedido ${p.numero}?${p.ventaNumero ? ' La venta ' + p.ventaNumero + ' se anulará y las unidades volverán al inventario.' : ''}${p.pagado ? ` El cliente ya pagó ${cop(p.pagado)}: acuerda con él la devolución.` : ''}`)) return;
+  } else if (estado === 'CONFIRMADO' || (estado === 'ENTREGADO' && p.saldo > 0)) {
+    pedirPago(p, estado, recargar);
+    return;
+  }
+  guardarEstadoPedido(p, estado, null, recargar);
+}
+
+/** Pregunta cuanto pago el cliente: al confirmar, al entregar o con «Registrar pago» (estado null). */
+function pedirPago(p, estado, recargar) {
+  const falta = p.ventaNumero ? p.saldo : p.total;
+  const confirmar = estado === 'CONFIRMADO';
+  const anticipado = confirmar && p.formaPago === 'ANTICIPADO';
+  const opciones = [...(estado ? [['NO', confirmar ? 'Aún no' : 'No, queda debiendo']] : []), ['TODO', confirmar ? 'Sí, todo' : 'Todo lo que falta'], ['PARTE', 'Una parte']];
+  const m = abrirModal(confirmar ? 'Confirmar pedido ' + p.numero : estado ? 'Entregar pedido ' + p.numero : 'Registrar pago de ' + p.numero, `
+    <form id="form-pago-pedido" style="display:flex;flex-direction:column;gap:16px">
+      <div><span class="suave">${esc(p.nombreCliente)} · ${p.pagado ? `ya pagó ${cop(p.pagado)}, falta` : 'total'}</span><div class="cifra-media" style="font-size:30px">${cop(falta)}</div></div>
+      ${anticipado ? '<div class="aviso-caja"><span>El cliente eligió <strong>pago anticipado</strong>. Revisa que el dinero haya llegado antes de marcarlo como pagado.</span></div>' : ''}
+      <fieldset class="opciones"><legend>${confirmar ? '¿El cliente ya pagó?' : '¿Cuánto pagó?'}</legend>${pastillas('cuanto', opciones, confirmar ? 'NO' : 'TODO')}</fieldset>
+      <label id="campo-valor">Valor que pagó <input type="number" name="valor" min="1" max="${falta}" data-numero></label>
+      <fieldset class="opciones" id="campo-metodo"><legend>¿Cómo pagó?</legend>${pastillas('metodo', Object.entries(METODOS), anticipado ? '' : 'EFECTIVO')}</fieldset>
+      <p class="suave" id="resumen-pago" style="margin:0" aria-live="polite"></p>
+    </form>
+    <div class="modal-pie"><button data-cerrar>Volver</button><button class="primario" form="form-pago-pedido" id="guardar-pago"></button></div>`);
+  const form = $('#form-pago-pedido', m);
+  const elegido = (nombre) => form.querySelector(`[name=${nombre}]:checked`)?.value;
+  const valor = () => ({ NO: 0, TODO: falta, PARTE: Number(form.valor.value || 0) })[elegido('cuanto')];
+  const refrescar = () => {
+    const v = valor();
+    const parte = elegido('cuanto') === 'PARTE';
+    $('#campo-valor', m).hidden = !parte;
+    form.valor.disabled = !parte;
+    form.valor.required = parte;
+    $('#campo-metodo', m).hidden = elegido('cuanto') === 'NO';
+    $('#resumen-pago', m).textContent = v >= falta ? 'El pedido queda pagado.' : `Queda debiendo ${cop(falta - v)}. Aparecerá en Por cobrar.`;
+    $('#guardar-pago', m).textContent = (confirmar ? 'Confirmar' : estado ? 'Entregar' : 'Registrar') + (v ? `${estado ? ' y registrar' : ''} ${cop(Math.min(v, falta))}` : estado ? ' sin pago' : ' pago');
+  };
+  form.addEventListener('input', refrescar);
+  form.addEventListener('change', refrescar);
+  refrescar();
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = valor();
+    if (v && !elegido('metodo')) return avisar('Escoge cómo pagó el cliente', 'error');
+    const pago = v ? { valor: v, metodo: elegido('metodo') } : null;
+    if (estado) return guardarEstadoPedido(p, estado, pago, recargar);
+    intentar(async () => {
+      await api(`/api/ventas/${p.ventaId}/pagos`, { metodo: 'POST', datos: pago });
+      cerrarModal();
+      avisar(`Pago de ${cop(v)} registrado en el pedido ${p.numero}`);
+      recargar();
+    });
+  });
+}
+
+function guardarEstadoPedido(p, estado, pago, recargar) {
   intentar(async () => {
-    const actualizado = await api(`/api/pedidos/${p.id}/estado`, { metodo: 'POST', datos: { estado } });
-    avisar(`Pedido ${p.numero}: ${ESTADOS[estado][0]}`);
+    const actualizado = await api(`/api/pedidos/${p.id}/estado`, { metodo: 'POST', datos: { estado, pago } });
+    cerrarModal();
+    avisar(`Pedido ${p.numero}: ${ESTADOS[estado][0]}${pago ? ` · pago de ${cop(pago.valor)} registrado` : ''}`);
     recargar();
     actualizarContadorPedidos();
     if (estado === 'CONFIRMADO') {
-      const texto = `Hola ${p.nombreCliente}, ¡tu pedido ${p.numero} de ${negocio.nombreNegocio} fue confirmado! Total: ${cop(p.total)}. Coordinemos la fecha y hora de ${p.tipoEntrega === 'DOMICILIO' ? 'entrega' : 'recogida'}.`;
-      abrirModal('Pedido confirmado', `<p>Se creó la venta <strong>${actualizado.ventaNumero}</strong>. Avísale al cliente por WhatsApp:</p>
+      const cuenta = !pago ? '' : actualizado.saldo ? ` Recibimos ${cop(pago.valor)}; quedan por pagar ${cop(actualizado.saldo)}.` : ' Ya recibimos tu pago, ¡gracias!';
+      const texto = `Hola ${p.nombreCliente}, ¡tu pedido ${p.numero} de ${negocio.nombreNegocio} fue confirmado! Total: ${cop(p.total)}.${cuenta} Coordinemos la fecha y hora de ${p.tipoEntrega === 'DOMICILIO' ? 'entrega' : 'recogida'}.`;
+      abrirModal('Pedido confirmado', `<p>Se creó la venta <strong>${actualizado.ventaNumero}</strong>${pago ? ` con un pago de <strong>${cop(pago.valor)}</strong>` : ''}. Avísale al cliente por WhatsApp:</p>
         <div class="modal-pie"><button data-cerrar>Ahora no</button><a class="boton primario" target="_blank" rel="noopener" href="https://wa.me/${telWa(p.telefono)}?text=${encodeURIComponent(texto)}">Enviar confirmación por WhatsApp</a></div>`);
     }
   });
