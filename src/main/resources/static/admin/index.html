@@ -7,7 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Figtree:wght@400;500;600;700&family=Jost:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/estilos.css">
   <style>
     /* ---------- Estructura: menu lateral + contenido ---------- */
@@ -150,16 +150,27 @@
     .totales .grande { font-family: var(--fuente-marca); font-size: 1.6rem; font-weight: 700; }
     #qr img { width: 180px; height: 180px; background: #fff; padding: 8px; border-radius: 12px; }
 
+    .ver-mas { align-self: center; display: flex; margin: 14px auto 0; }
+    .ficha-producto { display: flex; gap: 18px; align-items: center; }
+    .ficha-producto img { width: 110px; height: 110px; object-fit: contain; background: #fff; border-radius: 14px; border: 1px solid var(--borde); flex: none; }
+    .cifras { display: flex; flex-wrap: wrap; gap: 8px 26px; }
+    .cifras span { font-size: 13px; color: var(--texto-suave); }
+    .cifras strong { display: block; font-size: 20px; color: var(--texto); }
+    .cifras strong.en-perdida { color: var(--peligro); }
+    .columna { display: flex; flex-direction: column; gap: 20px; }
+    a.indicador { color: inherit; text-decoration: none; }
+    a.indicador:hover { border-color: var(--principal); }
+    .lista-deudores { list-style: none; margin: 0; padding: 0; }
+    .lista-deudores li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--linea); }
+    .lista-deudores li:first-child { border-top: 0; }
+    .lista-deudores .texto { flex: 1 1 auto; min-width: 0; display: block; text-align: left; border: 0; background: none; padding: 0; font-weight: 400; white-space: normal; }
+    .lista-deudores .texto strong { display: block; font-weight: 600; }
+    .lista-deudores .texto span { font-size: 13px; color: var(--texto-suave); }
+    .barra-cobro { display: none; }
+
     /* ---------- Celular ---------- */
-    .fondo-menu { display: none; }
     @media (max-width: 900px) {
       .app { grid-template-columns: minmax(0, 1fr); }
-      .lateral {
-        position: fixed; inset: 0 auto 0 0; width: 264px; z-index: 40;
-        transform: translateX(-100%); transition: transform .2s; box-shadow: var(--sombra);
-      }
-      .app.menu-abierto .lateral { transform: none; }
-      .app.menu-abierto .fondo-menu { display: block; position: fixed; inset: 0; background: rgba(30, 18, 22, .4); z-index: 39; }
       .barra-movil {
         display: flex; align-items: center; justify-content: space-between; gap: 12px;
         position: sticky; top: 0; z-index: 30; background: var(--superficie); border-bottom: 1px solid var(--borde);
@@ -185,6 +196,21 @@
       .tabla-contenedor td.fila { display: flex; justify-content: flex-start; flex-wrap: wrap; padding-top: 10px; }
       .tabla-contenedor td.fila::after { display: none; }
       .tabla-contenedor .pie-tabla { border: 0; }
+      .tabla-contenedor td.solo-pc { display: none; }
+      .tabla-contenedor td.fila .pequeno, .lista-deudores .pequeno { min-height: 44px; }
+
+      /* Nueva venta: el nombre arriba; precio y boton debajo, faciles de tocar. */
+      .lista-productos { max-height: none; }
+      .lista-productos li { flex-wrap: wrap; gap: 8px 12px; }
+      .lista-productos .texto { flex: 1 1 calc(100% - 70px); }
+      .lista-productos .precio, .lista-productos li > .etiqueta { margin-left: 60px; margin-right: auto; }
+      .lista-productos [data-agregar] { min-height: 44px; padding: 0 22px; }
+      .barra-cobro:not([hidden]) {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px; position: fixed; inset: auto 0 0 0; z-index: 20;
+        padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--superficie); border-top: 1px solid var(--borde); box-shadow: 0 -4px 16px rgba(30, 18, 22, .12);
+      }
+      .barra-cobro strong { display: block; font-size: 20px; }
+      .ficha-producto img { width: 84px; height: 84px; }
     }
     /* Configuración: logos de la marca y editor de políticas */
     .logos-marca { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
@@ -197,41 +223,54 @@
     .politica-editor { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--borde); border-radius: var(--radio-control); background: var(--superficie-2); }
     .politica-editor textarea { min-height: 160px; font-size: 14px; }
   </style>
+  <link rel="stylesheet" href="/css/admin.css">
 </head>
 <body>
   <div class="app" id="app">
-    <div class="fondo-menu" id="fondo-menu"></div>
     <aside class="lateral" aria-label="Menú principal">
-      <img class="logo" data-logo-marca alt="" width="176" height="73" hidden>
+      <img class="logo" id="logo-menu" alt="" width="146" height="61" hidden>
       <nav id="menu">
-        <a href="#panel" data-vista="panel"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Panel principal</a>
+        <a href="#panel" data-vista="panel"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Inicio</a>
+        <div class="grupo">Vender</div>
         <a href="#ventas" data-vista="ventas"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>Ventas</a>
-        <a href="#pedidos" data-vista="pedidos"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.4 7.6L3 21l1.4-5.4A8.5 8.5 0 1 1 21 12z"/></svg>Pedidos <span class="contador" id="contador-pedidos" hidden></span></a>
-        <a href="#inventario" data-vista="inventario"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Inventario</a>
-        <a href="#compras" data-vista="compras"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h11v10H2zM13 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="16" cy="18" r="2"/></svg>Entrada de mercancía</a>
+        <a href="#pedidos" data-vista="pedidos"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.4 7.6L3 21l1.4-5.4A8.5 8.5 0 1 1 21 12z"/></svg>Pedidos <span class="contador" data-pedidos hidden></span></a>
         <a href="#clientes" data-vista="clientes"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/><path d="M16 4.2a4 4 0 0 1 0 7.6M22 20v-1a5 5 0 0 0-3.5-4.8"/></svg>Clientes</a>
+        <a href="/catalogo/" target="_blank" rel="noopener"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg>Catálogo ↗</a>
+        <div class="grupo">Mercancía</div>
+        <a href="#inventario" data-vista="inventario"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Inventario</a>
+        <a href="#compras" data-vista="compras"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h11v10H2zM13 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="16" cy="18" r="2"/></svg>Compras</a>
+        <div class="grupo">Dinero</div>
         <a href="#gastos" data-vista="gastos"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg>Gastos y retiros</a>
         <a href="#reportes" data-vista="reportes"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reportes</a>
-        <a href="/catalogo/" target="_blank" rel="noopener"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg>Catálogo ↗</a>
-        <a href="#configuracion" data-vista="configuracion"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Configuración</a>
       </nav>
       <div class="pie">
-        <button type="button" id="cambiar-clave">Cambiar contraseña</button>
-        <button type="button" id="tema">Cambiar tema claro/oscuro</button>
-        <form method="post" action="/logout"><button type="submit">Cerrar sesión</button></form>
+        <nav id="menu-pie">
+          <a href="#configuracion" data-vista="configuracion"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Configuración</a>
+        </nav>
+        <details class="cuenta">
+          <summary><span class="inicial" id="inicial-negocio" aria-hidden="true">V</span>Mi cuenta<svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></summary>
+          <button type="button" data-cuenta="clave">Cambiar contraseña</button>
+          <button type="button" data-cuenta="tema">Tema claro / oscuro</button>
+          <form method="post" action="/logout"><button type="submit">Cerrar sesión</button></form>
+        </details>
       </div>
     </aside>
     <div>
       <div class="barra-movil">
-        <button type="button" class="icono" id="abrir-menu" aria-label="Abrir menú"><svg class="icono-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <img class="logo" data-logo-marca alt="" width="110" height="46" hidden>
-        <span style="width:40px"></span>
       </div>
       <main class="contenido">
         <div id="vista"></div>
       </main>
     </div>
   </div>
+  <nav class="nav-movil" id="nav-movil" aria-label="Accesos rápidos">
+    <a href="#panel" data-vista="panel"><svg class="icono-svg" style="width:22px;height:22px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9z"/></svg>Inicio</a>
+    <a href="#ventas" data-vista="ventas"><svg class="icono-svg" style="width:22px;height:22px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Ventas</a>
+    <a href="#nueva-venta" class="vender"><span class="circulo"><svg class="icono-svg" style="width:22px;height:22px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>Vender</a>
+    <a href="#inventario" data-vista="inventario"><svg class="icono-svg" style="width:22px;height:22px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Inventario</a>
+    <a href="#mas" data-vista="mas"><svg class="icono-svg" style="width:22px;height:22px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Más<span class="contador" data-pedidos hidden></span></a>
+  </nav>
   <div id="avisos" aria-live="polite"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script src="/js/marca.js"></script>

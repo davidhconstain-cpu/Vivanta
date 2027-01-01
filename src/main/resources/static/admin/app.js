@@ -10,7 +10,7 @@ const $ = (selector, raiz = document) => raiz.querySelector(selector);
 const $$ = (selector, raiz = document) => [...raiz.querySelectorAll(selector)];
 
 /** Formato de pesos colombianos sin decimales: $125.000 */
-const cop = (n) => '$' + Math.round(n || 0).toLocaleString('es-CO');
+const cop = (n) => (Math.round(n || 0) < 0 ? '−$' : '$') + Math.abs(Math.round(n || 0)).toLocaleString('es-CO');
 
 /** Evita que un texto escrito por el usuario se interprete como HTML. */
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,6 +39,25 @@ const ICONOS = {
   chat: '<path d="M21 12a8.5 8.5 0 0 1-12.4 7.6L3 21l1.4-5.4A8.5 8.5 0 1 1 21 12z"/>',
   campana: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17z"/><path d="M10 21h4"/>',
   mas: '<path d="M12 5v14M5 12h14"/>',
+  buscar: '<circle cx="11" cy="11" r="7"/><path d="M16 16l4 4"/>',
+  editar: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+  foto: '<path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/>',
+  etiqueta: '<path d="M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01"/>',
+  repetir: '<path d="M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>',
+  derecha: '<path d="M9 5l7 7-7 7"/>',
+  izquierda: '<path d="M15 5l-7 7 7 7"/>',
+  camion: '<path d="M2 6h11v10H2zM13 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="16" cy="18" r="2"/>',
+  clientes: '<circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/>',
+  cartera: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>',
+  grafica: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  ajustes: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  llave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>',
+  luna: '<path d="M20 14A8 8 0 1 1 10 4a6.500 6.500 0 0 0 10 10z"/>',
+  salir: '<path d="M14 5H5v14h9M10 12h10M17 9l3 3-3 3"/>',
+  archivo: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>',
+  subir: '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
+  tienda: '<path d="M4 10l1-6h14l1 6M5 10v10h14V10M4 10h16M10 20v-6h4v6"/>',
+  telefono: '<path d="M7 3h10v18H7zM11 18h2"/>',
   whatsapp: '<path d="M21 12a8.5 8.5 0 0 1-12.4 7.6L3 21l1.4-5.4A8.5 8.5 0 1 1 21 12z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1c-1-.5-1.5-1-2-2l1-1-1-2L9 9.5z"/>',
 };
 const icono = (nombre, tam = 20) => `<svg class="icono-svg" width="${tam}" height="${tam}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[nombre]}</svg>`;
@@ -47,7 +66,18 @@ const icono = (nombre, tam = 20) => `<svg class="icono-svg" width="${tam}" heigh
 let negocio = { nombreNegocio: '' };
 
 /** Llama a la API. Lanza un error con el mensaje del servidor si algo falla. */
-async function api(url, { metodo = 'GET', datos, formulario } = {}) {
+const envios = new Map();
+async function api(url, opciones = {}) {
+  // Doble clic: un envio igual al que va en camino (o recien hecho) no se repite, se usa el mismo resultado.
+  if (opciones.metodo !== 'POST' || opciones.formulario) return pedirApi(url, opciones);
+  const clave = url + JSON.stringify(opciones.datos ?? null);
+  if (envios.has(clave)) return envios.get(clave);
+  const envio = pedirApi(url, opciones);
+  envios.set(clave, envio);
+  envio.then(() => setTimeout(() => envios.delete(clave), 1500), () => envios.delete(clave));
+  return envio;
+}
+async function pedirApi(url, { metodo = 'GET', datos, formulario } = {}) {
   const opciones = { method: metodo, headers: {} };
   if (formulario) {
     opciones.body = formulario;
@@ -86,6 +116,7 @@ function descargarArchivo(url, nombre) {
 }
 
 function avisar(texto, tipo = '') {
+  if ($$('#avisos .aviso').some((x) => x.textContent === texto)) return; // no repetir el mismo aviso
   const caja = document.createElement('div');
   caja.className = 'aviso ' + tipo;
   caja.textContent = texto;
@@ -163,6 +194,21 @@ function leerFormulario(form) {
 
 const vista = () => $('#vista');
 
+/** Boton para seguir viendo una lista larga: se dibuja por partes para que la pantalla no se vuelva pesada. */
+const botonVerMas = (mostrados, total) => mostrados < total
+  ? `<button type="button" class="contorno ver-mas" data-ver-mas>Ver más (${total - mostrados} restantes)</button>` : '';
+
+/** Mensaje de cobro amable, listo para enviar por WhatsApp. */
+const textoCobro = (c) => `Hola ${c.nombre.trim().split(/\s+/)[0]}, te saludamos de ${negocio.nombreNegocio}. Te recordamos que tienes un saldo pendiente de ${cop(c.saldo)}. ¿Qué día te queda bien hacer el pago? ¡Muchas gracias!`;
+const enlaceCobro = (c) => `https://wa.me/${telWa(c.telefono)}?text=${encodeURIComponent(textoCobro(c))}`;
+const botonCobro = (c, clase = '') => c.saldo > 0 && c.telefono
+  ? `<a class="boton pequeno ${clase}" target="_blank" rel="noopener" href="${enlaceCobro(c)}">${icono('whatsapp', 16)}Cobrar</a>` : '';
+
+/** Filtro con el que debe abrirse la siguiente vista (por ejemplo, desde una alerta del panel). */
+let abrirCon = null;
+const tomarFiltro = () => { const f = abrirCon; abrirCon = null; return f; };
+document.addEventListener('click', (e) => { const x = e.target.closest?.('[data-abrir-con]'); if (x) abrirCon = x.dataset.abrirCon; });
+
 /**
  * Reduce una foto antes de subirla (las del celular pesan varios MB): maximo 1600 px
  * de lado, en JPEG. Si algo falla, se sube la original.
@@ -212,7 +258,7 @@ new MutationObserver(etiquetarTablas).observe(document.body, { childList: true, 
 // ---------- Navegacion ----------
 
 const vistas = {
-  panel, ventas, 'nueva-venta': nuevaVenta, pedidos, inventario, compras, clientes, gastos, reportes, configuracion,
+  panel, ventas, 'nueva-venta': nuevaVenta, pedidos, inventario, compras, clientes, gastos, reportes, configuracion, mas,
   productos: inventario, // la antigua seccion "Productos" ahora es parte de Inventario
 };
 /** Opcion del menu que se marca para cada vista. */
@@ -231,10 +277,15 @@ async function navegar() {
   }
   hayCambiosSinGuardar = null;
   vistaActual = nombre;
+  if (nombre !== 'inventario' && nombre !== 'clientes') abrirCon = null;
   generacionVista++;
   const dibujar = vistas[nombre] || panel;
-  $$('#menu a').forEach((a) => a.classList.toggle('activo', a.dataset.vista === (MENU_DE[nombre] || nombre)));
-  $('#app').classList.remove('menu-abierto');
+  const enMenu = MENU_DE[nombre] || (vistas[nombre] ? nombre : 'panel');
+  $$('.lateral nav a').forEach((a) => a.classList.toggle('activo', a.dataset.vista === enMenu));
+  const enBarra = $(`#nav-movil [data-vista="${enMenu}"]`) ? enMenu : 'mas';
+  $$('#nav-movil a').forEach((a) => a.classList.toggle('activo', a.dataset.vista === enBarra && nombre !== 'nueva-venta'));
+  $('#app').dataset.vista = enMenu;
+  $('.cuenta').open = false;
   cerrarModal();
   vista().innerHTML = '<p class="suave">Cargando…</p>';
   window.scrollTo(0, 0);
@@ -242,15 +293,16 @@ async function navegar() {
   actualizarContadorPedidos();
 }
 window.addEventListener('hashchange', navegar);
-$('#abrir-menu').addEventListener('click', () => $('#app').classList.toggle('menu-abierto'));
-$('#fondo-menu').addEventListener('click', () => $('#app').classList.remove('menu-abierto'));
+/** Botones de «Mi cuenta» (menu del computador y pantalla Más del celular). */
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-cuenta]');
+  if (b) ({ clave: formularioClave, tema: cambiarTema })[b.dataset.cuenta]();
+});
 
 async function actualizarContadorPedidos() {
   const lista = await api('/api/pedidos').catch(() => []);
   const n = lista.filter((p) => p.estado === 'PENDIENTE').length;
-  const contador = $('#contador-pedidos');
-  contador.hidden = n === 0;
-  contador.textContent = n;
+  $$('[data-pedidos]').forEach((contador) => { contador.hidden = n === 0; contador.textContent = n; });
 }
 
 // ---------- Sesion activa mientras se usa la app ----------
@@ -294,7 +346,6 @@ document.addEventListener('visibilitychange', () => {
 // Tema claro / oscuro (se recuerda en este navegador).
 /** Cambiar la contrasena del administrador (boton al pie del menu). */
 function formularioClave() {
-  $('#app').classList.remove('menu-abierto');
   const m = abrirModal('Cambiar contraseña', `
     <form id="form-clave" class="campos">
       <label class="ancho">Contraseña actual * <input name="actual" type="password" required autocomplete="current-password"></label>
@@ -319,95 +370,191 @@ function formularioClave() {
     });
   });
 }
-$('#cambiar-clave').addEventListener('click', formularioClave);
 
 function aplicarTema(tema) {
   if (tema) document.documentElement.dataset.theme = tema;
 }
 try { aplicarTema(localStorage.getItem('tema')); } catch { /* sin almacenamiento */ }
-$('#tema').addEventListener('click', () => {
+function cambiarTema() {
   const oscuro = document.documentElement.dataset.theme === 'dark';
   const nuevo = oscuro ? 'light' : 'dark';
   aplicarTema(nuevo);
   try { localStorage.setItem('tema', nuevo); } catch { /* sin almacenamiento */ }
-});
+}
 
 // =====================================================================
 // PANEL PRINCIPAL
 // =====================================================================
 
 const ALERTA_ESTILO = {
-  stock: ['alerta', '', 'bajo'], agotado: ['caja', 'rosa', 'agotado'], 'por-vencer': ['reloj', '', 'bajo'],
-  vencido: ['reloj', 'rosa', 'peligro'], pedido: ['chat', 'rosa', 'numero'], oferta: ['reloj', 'rosa', 'numero'],
+  stock: ['caja', '', 'Ver'], agotado: ['caja', 'rosa', 'Ver'], 'por-vencer': ['reloj', '', 'Ver'],
+  vencido: ['reloj', 'rosa', 'Ver'], pedido: ['chat', '', 'Ver pedidos'], perdida: ['alerta', 'rosa', 'Revisar'],
 };
 
+/** Junta las alertas repetidas (decenas de agotados) en una sola linea, para que lo urgente quede a la vista. */
+function agruparAlertas(alertas) {
+  const urgentes = alertas.filter((a) => !['agotado', 'stock', 'oferta'].includes(a.tipo));
+  const juntar = (tipo, filtro, titulo, explicacion) => {
+    const lista = alertas.filter((a) => a.tipo === tipo);
+    return lista.length ? [{ tipo, vista: 'inventario', filtro, titulo: titulo(lista.length),
+      detalle: explicacion || lista.slice(0, 3).map((a) => a.titulo).join(', ') + (lista.length > 3 ? '…' : '') }] : [];
+  };
+  return [...urgentes, ...juntar('stock', 'bajo', (n) => n === 1 ? '1 producto con stock bajo' : `${n} productos con stock bajo`),
+    ...juntar('agotado', 'agotados', (n) => n === 1 ? '1 producto agotado' : `${n} productos agotados`, 'No se pueden vender hasta registrar una compra.')];
+}
+
+const haceDias = (iso) => {
+  const n = diasEntre(isoLocal(new Date(iso)), hoyISO()) - 1;
+  return n <= 0 ? 'hoy' : n === 1 ? 'ayer' : `hace ${n} días`;
+};
+const mayuscula = (t) => t.replace(/^./, (l) => l.toUpperCase());
+
+/** Buscador del Inicio: encuentra productos, clientes y ventas. Los datos se piden al empezar a escribir. */
+function buscadorGeneral() {
+  const campo = $('#buscar-todo');
+  const caja = $('#resultados-todo');
+  let datos = null;
+  let espera;
+  const cerrar = () => { caja.hidden = true; };
+  const buscar = () => intentar(async () => {
+    const palabras = normalizar(campo.value).trim().split(/\s+/).filter(Boolean);
+    if (palabras.join('').length < 2) return cerrar();
+    datos ??= Promise.all([api('/api/productos?soloActivos=true'), api('/api/clientes'), api('/api/ventas?pendientes=false&desde=2000-01-01')])
+      .catch((e) => { datos = null; throw e; });
+    const [prods, clis, vtas] = await datos;
+    const filtrar = (lista, texto) => lista.filter((x) => { const t = normalizar(texto(x)); return palabras.every((p) => t.includes(p)); }).slice(0, 5);
+    const grupo = (titulo, tipo, lista, fila) => lista.length ? `<li class="grupo">${titulo}</li>` + lista.map((x) => `<li><button type="button" data-ir="${tipo}" data-id="${x.id}">${fila(x)}</button></li>`).join('') : '';
+    caja.innerHTML = grupo('Productos', 'producto', filtrar(prods, (p) => `${p.nombre} ${p.codigo} ${p.codigoRevista || ''} ${p.marca}`),
+      (p) => `<span>${esc(p.nombre)}<small>${esc(p.codigo)} · ${esc(p.marca)} · ${p.disponible} disponible(s)</small></span><span>${cop(p.precioActual)}</span>`)
+      + grupo('Clientes', 'cliente', filtrar(clis, (c) => `${c.nombre} ${c.telefono || ''} ${c.documento || ''}`),
+        (c) => `<span>${esc(c.nombre)}<small>${esc(c.telefono || 'Sin teléfono')}</small></span><span>${c.saldo ? 'Debe ' + cop(c.saldo) : ''}</span>`)
+      + grupo('Ventas', 'venta', filtrar(vtas, (v) => `${v.numero} ${v.clienteNombre || 'cliente general'}`),
+        (v) => `<span>${v.numero}<small>${esc(v.clienteNombre || 'Cliente general')} · ${fechaHora(v.fechaHora)}</small></span><span>${cop(v.total)}</span>`)
+      || '<li class="vacio">No encontré nada con ese texto.</li>';
+    caja.hidden = false;
+    $$('[data-ir]', caja).forEach((b) => b.addEventListener('click', () => {
+      const id = Number(b.dataset.id);
+      cerrar();
+      if (b.dataset.ir === 'cliente') return intentar(() => verCliente(id, panel));
+      if (b.dataset.ir === 'venta') return verVenta(id, panel);
+      abrirCon = 'producto:' + prods.find((p) => p.id === id).codigo;
+      location.hash = '#inventario';
+    }));
+  });
+  campo.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(buscar, 200); });
+  campo.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrar(); });
+  campo.closest('.buscador').addEventListener('focusout', (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setTimeout(cerrar, 150); });
+}
+
 async function panel() {
-  const d = await api('/api/panel');
+  const mesActual = { ...fechasPeriodo('mes'), agrupar: 'MES' };
+  const [d, listaClientes, reporte, ventasHoy] = await Promise.all([api('/api/panel'), api('/api/clientes'),
+    api('/api/reportes?' + paramsReporte(mesActual)), api('/api/ventas?pendientes=false&desde=' + hoyISO())]);
+  const tareas = agruparAlertas(d.alertas);
+  const ofertas = d.alertas.find((a) => a.tipo === 'oferta');
+  const deudores = listaClientes.filter((c) => c.saldo > 0).sort((x, y) => y.saldo - x.saldo);
+  const ultima = ventasHoy.filter((v) => v.estado === 'ACTIVA').sort((x, y) => y.id - x.id)[0];
   const hoy = new Date();
-  const mes = hoy.toLocaleDateString('es-CO', { month: 'long' });
+  const nombreMes = (iso, largo = 'long') => fechaLocal(iso).toLocaleDateString('es-CO', { month: largo }).replace('.', '');
+  const mes = nombreMes(mesActual.desde);
+  const mesAntes = nombreMes(mesActual.compDesde);
   const pasos = [
     [d.whatsappConfigurado, 'Configura el WhatsApp y los datos del negocio', 'configuracion'],
     [d.productosActivos > 0, 'Crea tus productos (con foto)', 'inventario'],
-    [d.unidadesInventario > 0, 'Registra una entrada de mercancía para cargar existencias', 'compras'],
+    [d.unidadesInventario > 0, 'Registra una compra para cargar existencias', 'compras'],
   ];
   const guia = pasos.every(([listo]) => listo) ? '' : `
-    <section class="tarjeta" style="border-left:4px solid var(--principal)">
+    <section class="tarjeta">
       <h2>Primeros pasos</h2>
       <ol style="margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:.5em">
         ${pasos.map(([listo, texto, destino]) => `<li>${listo ? `✓ <s class="suave">${texto}</s>` : `<a href="#${destino}">${texto}</a>`}</li>`).join('')}
         <li>Comparte tu catálogo desde <a href="#configuracion">Configuración</a> (enlace, QR o WhatsApp).</li>
       </ol>
     </section>`;
-  const meta = (titulo, valor, objetivo, etiqueta) => {
-    const avance = objetivo ? Math.min(100, Math.round(valor * 100 / objetivo)) : 0;
-    return `<div class="meta">
-      <div class="encabezado"><strong>${titulo}</strong><span class="suave">${cop(valor)} de ${cop(objetivo)}</span></div>
-      <div class="progreso" role="progressbar" aria-label="${etiqueta}" aria-valuenow="${avance}" aria-valuemin="0" aria-valuemax="100"><div style="width:${avance}%"></div></div>
-      <div class="suave" style="margin-top:8px;font-size:13px">${avance} % de la meta mensual</div>
-    </div>`;
-  };
-  const tieneMetas = d.metaVentasMes > 0 || d.metaUtilidadMes > 0;
+
+  const antes = reporte.comparacion;
+  const cambio = variacion(d.ventasMes, antes.ventas).pct;
+  const avance = (valor, meta) => Math.round(valor * 100 / meta).toLocaleString('es-CO') + ' %';
+  const frase = [
+    antes.ventas ? `${cambio === 0 ? 'Igual que' : Math.abs(cambio) + ' % ' + (cambio > 0 ? 'más que' : 'menos que')} en los mismos días de ${mesAntes}.` : '',
+    d.metaVentasMes ? `Vas en el ${avance(d.ventasMes, d.metaVentasMes)} de la meta de ${cop(d.metaVentasMes)}.` : '',
+    d.metaUtilidadMes ? `En utilidad, ${avance(d.utilidadMes, d.metaUtilidadMes)} de ${cop(d.metaUtilidadMes)}.` : '',
+  ].filter(Boolean).join(' ');
+  const mayor = Math.max(1, d.ventasMes, d.utilidadMes, antes.ventas, antes.utilidad);
+  const renglon = (rotulo, valor, clase) => `<div class="renglon ${clase}"><span>${mayuscula(rotulo)}</span><span class="barra-valor" style="width:${Math.max(0, valor) * 100 / mayor}%"></span><span>${cop(valor)}</span></div>`;
+  const comparar = (titulo, valor, previo) => `<div><div class="cabeza"><span>${titulo}</span><span>${previo ? variacion(valor, previo).texto : ''}</span></div>
+    ${renglon(nombreMes(mesActual.desde, 'short'), valor, '')}${renglon(nombreMes(mesActual.compDesde, 'short'), previo, 'antes')}</div>`;
 
   vista().innerHTML = `
     <header class="cabecera">
       <div>
-        <h1>Panel principal</h1>
-        <p class="sub">${hoy.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(/^./, (l) => l.toUpperCase())}</p>
+        <h1>${hoy.getHours() < 12 ? 'Buenos días' : hoy.getHours() < 19 ? 'Buenas tardes' : 'Buenas noches'}</h1>
+        <p class="sub">${mayuscula(hoy.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>
       </div>
-      <div class="acciones">
-        <button type="button" class="boton-campana" id="ir-alertas" aria-label="Ver alertas">${icono('campana')}${d.alertas.length ? '<span class="punto"></span>' : ''}</button>
-        <a class="boton" href="#compras">Entrada de mercancía</a>
+      <div class="acciones" style="flex:1 1 auto;justify-content:flex-end">
+        <div class="buscador">${icono('buscar')}<input type="search" id="buscar-todo" placeholder="Producto, cliente o venta" aria-label="Buscar producto, cliente o venta" autocomplete="off">
+          <ul class="resultados" id="resultados-todo" hidden></ul></div>
+        <a class="boton" href="#compras">Registrar compra</a>
         <a class="boton primario" href="#nueva-venta">${icono('mas', 18)}Nueva venta</a>
       </div>
     </header>
     ${guia}
-    <section class="indicadores" aria-label="Resumen del día">
-      <div class="indicador rosa"><span class="titulo">Ventas del día</span><span class="valor">${cop(d.ventasHoy)}</span><span class="detalle">${d.numeroVentasHoy} venta(s) registradas hoy</span></div>
-      <div class="indicador amarillo"><span class="titulo">Utilidad estimada del día</span><span class="valor">${cop(d.utilidadHoy)}</span><span class="detalle">Calculada con costo PEPS</span></div>
-      <div class="indicador"><span class="titulo">Cuentas por cobrar</span><span class="valor">${cop(d.cuentasPorCobrar)}</span><span class="detalle">${d.clientesConSaldo} cliente(s) con saldo pendiente</span></div>
-      <div class="indicador"><span class="titulo">Inventario actual</span><span class="valor">${d.unidadesInventario.toLocaleString('es-CO')} und.</span><span class="detalle">en ${d.productosActivos} productos activos</span></div>
-    </section>
-    <div class="dos-columnas">
-      <section class="tarjeta estrecha">
-        <h2>Metas de ${mes}</h2>
-        ${tieneMetas
-          ? (d.metaVentasMes ? meta('Ventas del mes', d.ventasMes, d.metaVentasMes, 'Avance de la meta de ventas') : '')
-            + (d.metaUtilidadMes ? meta('Utilidad del mes', d.utilidadMes, d.metaUtilidadMes, 'Avance de la meta de utilidad') : '')
-          : `<p class="suave">Ventas del mes: <strong>${cop(d.ventasMes)}</strong> · Utilidad: <strong>${cop(d.utilidadMes)}</strong></p>
-             <p><a href="#configuracion">Define tus metas mensuales</a> para ver aquí el avance.</p>`}
-        <p class="suave" style="margin:20px 0 0;font-size:13px">Por pagar a proveedores: ${cop(d.cuentasPorPagar)} · Valor del inventario al costo: ${cop(d.valorInventario)}</p>
+    <div class="filas">
+      <section class="destacada grande mes">
+        <div><h2 class="rotulo">Ventas de ${mes}</h2><div class="cifra-grande">${cop(d.ventasMes)}</div>
+          <p>${frase}</p>
+          <a class="boton primario" href="#configuracion">${d.metaVentasMes ? 'Cambiar la meta' : 'Definir una meta'}</a></div>
+        <div class="comparar">${comparar('Ventas', d.ventasMes, antes.ventas)}${comparar('Utilidad estimada', d.utilidadMes, antes.utilidad)}</div>
       </section>
-      <section class="tarjeta ancha" id="alertas" style="padding-bottom:12px">
-        <h2 style="margin-bottom:8px">Alertas</h2>
-        ${d.alertas.length ? `<ul class="lista-alertas">${d.alertas.map((a) => {
-          const [ic, tono, etiqueta] = ALERTA_ESTILO[a.tipo] || ALERTA_ESTILO.stock;
-          return `<li><a href="#${a.vista}"><span class="tile ${tono}">${icono(ic)}</span>
-            <span class="texto"><strong>${esc(a.titulo)}</strong><span>${esc(a.detalle)}</span></span>
-            <span class="etiqueta ${etiqueta}">${esc(a.etiqueta)}</span></a></li>`;
-        }).join('')}</ul>` : '<p class="suave">Todo en orden. No hay alertas.</p>'}
+      <section class="tarjeta chica hoy">
+        <div class="titulo-tarjeta"><h2>Hoy</h2><a href="#ventas">Ver ventas ›</a></div>
+        <div class="pares"><span>Vendido<strong>${cop(d.ventasHoy)}</strong></span><span>Utilidad<strong>${cop(d.utilidadHoy)}</strong></span></div>
+        ${ultima ? `<button type="button" class="ultima" data-ultima="${ultima.id}"><span>${ultima.numero} · ${esc(ultima.clienteNombre || 'Cliente general')}<small>${new Date(ultima.fechaHora).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })} · ${cop(ultima.total)}</small></span>${estadoVenta(ultima)}</button>`
+          : '<p class="suave" style="margin:auto 0 0">Todavía no hay ventas hoy.</p>'}
+      </section>
+    </div>
+    <div class="filas">
+      ${deudores.length ? `<section class="tarjeta mitad">
+        <div class="titulo-tarjeta"><h2>Por cobrar</h2><a href="#clientes" data-abrir-con="deuda">${deudores.length === 1 ? 'Ver cliente' : `Los ${deudores.length} clientes`} ›</a></div>
+        <span class="cifra-media" style="font-size:30px;margin:4px 0 12px">${cop(d.cuentasPorCobrar)}</span>
+        <ul class="lista-deudores">${deudores.slice(0, 5).map((c) => `<li>
+          <button type="button" class="texto" data-deudor="${c.id}"><span class="arriba" style="color:var(--texto);font-size:16px"><strong>${esc(c.nombre)}</strong><strong>${cop(c.saldo)}</strong></span>
+            <span class="abajo"><span class="medida"><span style="width:${c.saldo * 100 / deudores[0].saldo}%"></span></span><small>${c.ultimaCompra ? 'Compró ' + haceDias(c.ultimaCompra) : ''}</small></span></button>
+          ${botonCobro(c, 'tenue') || `<button type="button" class="pequeno" data-telefono="${c.id}">Añadir tel.</button>`}</li>`).join('')}</ul>
+      </section>` : ''}
+      <section class="tarjeta mitad" id="alertas" style="display:flex;flex-direction:column">
+        <div class="titulo-tarjeta" style="margin-bottom:12px"><h2>Para resolver</h2>${tareas.length ? `<span class="etiqueta numero">${tareas.length} pendiente${tareas.length === 1 ? '' : 's'}</span>` : ''}</div>
+        ${tareas.length ? `<ul class="lista-alertas">${tareas.map((a) => {
+          const [ic, tono, boton] = ALERTA_ESTILO[a.tipo] || ALERTA_ESTILO.stock;
+          return `<li><a href="#${a.vista}" ${a.filtro || a.tipo === 'perdida' ? `data-abrir-con="${a.filtro || 'perdida'}"` : ''}><span class="tile ${tono}">${icono(ic)}</span>
+            <span class="texto"><strong>${esc(a.titulo)}</strong><span>${esc(a.detalle)}</span></span><span class="boton">${boton}</span></a></li>`;
+        }).join('')}</ul>` : '<p class="suave">Todo en orden. No hay nada pendiente.</p>'}
+        <div class="mini-datos" style="margin-top:auto;padding-top:18px">
+          <div>Inventario<strong>${d.unidadesInventario.toLocaleString('es-CO')} unidades</strong>${cop(d.valorInventario)} al costo, en ${d.productosActivos} productos</div>
+          ${ofertas ? `<div>Catálogo<strong>${parseInt(ofertas.titulo, 10)} oferta${parseInt(ofertas.titulo, 10) === 1 ? '' : 's'}</strong>${esc(ofertas.detalle)}</div>` : ''}
+          ${d.cuentasPorPagar ? `<div>Por pagar<strong>${cop(d.cuentasPorPagar)}</strong>a proveedores</div>` : ''}
+        </div>
       </section>
     </div>`;
-  $('#ir-alertas').addEventListener('click', () => $('#alertas').scrollIntoView({ behavior: 'smooth' }));
+  buscadorGeneral();
+  $('[data-ultima]')?.addEventListener('click', (e) => verVenta(e.currentTarget.dataset.ultima, panel));
+  $$('[data-deudor]').forEach((b) => b.addEventListener('click', () => intentar(() => verCliente(b.dataset.deudor, panel))));
+  $$('[data-telefono]').forEach((b) => b.addEventListener('click', () => formularioCliente(listaClientes.find((c) => c.id === Number(b.dataset.telefono)), panel)));
+}
+
+/** Celular: lo que no cabe en la barra de abajo. */
+async function mas() {
+  const enlace = (href, ic, texto, extra = '') => `<a href="${href}" ${extra}>${icono(ic)}${texto}${icono('derecha', 16).replace('icono-svg', 'icono-svg fin')}</a>`;
+  const boton = (accion, ic, texto) => `<button type="button" data-cuenta="${accion}">${icono(ic)}${texto}</button>`;
+  vista().innerHTML = `
+    <header class="cabecera"><h1>Más</h1></header>
+    <div class="menu-mas">
+      <h2>Vender</h2><div class="tarjeta lista-acciones">${enlace('#pedidos', 'chat', 'Pedidos del catálogo')}${enlace('#clientes', 'clientes', 'Clientes')}${enlace('/catalogo/', 'etiqueta', 'Ver el catálogo', 'target="_blank" rel="noopener"')}</div>
+      <h2>Mercancía</h2><div class="tarjeta lista-acciones">${enlace('#compras', 'camion', 'Compras')}</div>
+      <h2>Dinero</h2><div class="tarjeta lista-acciones">${enlace('#gastos', 'cartera', 'Gastos y retiros')}${enlace('#reportes', 'grafica', 'Reportes')}</div>
+      <h2>Cuenta</h2><div class="tarjeta lista-acciones">${enlace('#configuracion', 'ajustes', 'Configuración')}${boton('clave', 'llave', 'Cambiar contraseña')}${boton('tema', 'luna', 'Tema claro / oscuro')}
+        <form method="post" action="/logout"><button type="submit">${icono('salir')}Cerrar sesión</button></form></div>
+    </div>`;
 }
 
 // =====================================================================
@@ -418,7 +565,7 @@ let categoriasCache = [];
 
 /** Precargado de una revista y todavia sin comprar. */
 const porActivar = (p) => !p.activo && !!p.codigoRevista && !p.costo;
-const MAX_REVISTA = 200;   // son muchos: se muestran por partes y se encuentran buscando
+const POR_PARTE = 50;   // las listas largas se muestran por partes
 
 function estadoProducto(p) {
   if (porActivar(p)) return '<span class="etiqueta numero">De revista</span>';
@@ -428,15 +575,27 @@ function estadoProducto(p) {
   return '<span class="etiqueta ok">Disponible</span>';
 }
 
-async function inventario() {
+/** Lo que se estaba viendo en la lista, para volver al mismo punto despues de editar un producto. */
+let listaInventario = null;
+const volverAInventario = () => inventario({ conservar: true });
+/** Se vende por lo mismo o por menos de lo que costo. */
+const bajoCosto = (p) => p.activo && !p.combo && p.costo > 0 && p.precioActual <= p.costo;
+
+async function inventario({ conservar = false } = {}) {
+  const pedido = tomarFiltro();
+  if (!conservar || !listaInventario) {
+    const codigo = pedido?.startsWith('producto:') ? pedido.slice(9) : ''; // viene del buscador del Inicio
+    listaInventario = { filtro: codigo ? 'activos' : pedido || 'activos', texto: codigo, categoria: '', cuantos: POR_PARTE, elegido: null, abrirUnico: !!codigo };
+  }
+  const altura = conservar ? window.scrollY : 0;
   categoriasCache = await api('/api/categorias');
   vista().innerHTML = `
     <header class="cabecera">
-      <div><h1>Inventario</h1><p class="sub">Existencias por producto y por lote</p></div>
+      <div><h1>Inventario</h1><p class="sub" id="sub-inventario">Existencias por producto y por lote</p></div>
       <div class="acciones">
         <button type="button" id="btn-categorias">Categorías</button>
-        <button type="button" class="contorno" id="btn-nuevo-set">${icono('mas', 18)}Nuevo set</button>
-        <button type="button" class="contorno" id="btn-nuevo">${icono('mas', 18)}Nuevo producto</button>
+        <button type="button" id="btn-nuevo-set">Nuevo set</button>
+        <button type="button" id="btn-nuevo">${icono('mas', 18)}Nuevo producto</button>
         <a class="boton primario" href="#compras">Registrar compra</a>
       </div>
     </header>
@@ -450,6 +609,7 @@ async function inventario() {
     intentar({ productos: listaProductos, trazabilidad: () => trazabilidad(), movimientos, perla: productosPerla }[b.dataset.pestana]);
   }));
   await listaProductos();
+  if (altura) window.scrollTo(0, altura);
 }
 
 /**
@@ -535,108 +695,161 @@ async function productosPerla() {
 
 async function listaProductos() {
   const todos = await api('/api/productos');
-  const deRevista = todos.filter(porActivar).length;
-  let filtro = 'activos';
-  let seleccionado = null;
+  const estado = listaInventario;
+  const FILTROS = {
+    activos: (p) => p.activo, bajo: (p) => p.activo && p.stockBajo && p.existencias > 0, agotados: (p) => p.activo && !p.combo && p.existencias === 0,
+    perdida: bajoCosto, sets: (p) => p.activo && p.combo, inactivos: (p) => !p.activo && !porActivar(p), revista: porActivar,
+  };
+  const cuantos = (f) => todos.filter(FILTROS[f]).length;
+  if (estado.filtro === 'perdida' && !cuantos('perdida')) estado.filtro = 'activos';
+  const ficha = (f, texto) => `<button type="button" class="chip" data-filtro="${f}" aria-pressed="false">${texto} <span>${cuantos(f)}</span></button>`;
+  const activos = todos.filter((p) => p.activo);
+  $('#sub-inventario').textContent = `${activos.reduce((s, p) => s + (p.combo ? 0 : p.existencias), 0).toLocaleString('es-CO')} unidades en ${activos.length} productos activos`;
   $('#contenido-inventario').innerHTML = `
     <div class="barra">
-      <label style="flex:1 1 280px;max-width:420px">Buscar por nombre, código, categoría o marca
-        <input id="buscar-inv" type="search" placeholder="Buscar producto"></label>
-      <label>Categoría <select id="filtro-categoria"><option value="">Todas</option>${categoriasCache.map((c) => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select></label>
-      <div class="chips" role="group" aria-label="Filtrar por estado">
-        <button type="button" class="chip" data-filtro="activos" aria-pressed="true">Todos</button>
-        <button type="button" class="chip" data-filtro="bajo" aria-pressed="false">Stock bajo</button>
-        <button type="button" class="chip" data-filtro="agotados" aria-pressed="false">Agotados</button>
-        <button type="button" class="chip" data-filtro="sets" aria-pressed="false">Sets</button>
-        <button type="button" class="chip" data-filtro="inactivos" aria-pressed="false">Desactivados</button>
-        ${deRevista ? `<button type="button" class="chip" data-filtro="revista" aria-pressed="false">De revista (${deRevista})</button>` : ''}
-      </div>
+      <div class="buscador">${icono('buscar')}<input id="buscar-inv" type="search" placeholder="Nombre, código, categoría o marca" aria-label="Buscar por nombre, código, categoría o marca" value="${esc(estado.texto)}"></div>
+      <select id="filtro-categoria" aria-label="Categoría" style="flex:0 1 220px"><option value="">Todas las categorías</option>${categoriasCache.map((c) => `<option value="${c.id}" ${String(c.id) === estado.categoria ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>
+      <select id="mas-vistas" aria-label="Qué productos ver" style="flex:0 1 200px"><option value="activos">Activos</option><option value="sets">Sets (${cuantos('sets')})</option><option value="inactivos">Desactivados (${cuantos('inactivos')})</option>${cuantos('revista') ? `<option value="revista">De revista (${cuantos('revista')})</option>` : ''}</select>
     </div>
-    <section id="tabla-productos"></section>
-    <section id="detalle-producto"></section>`;
+    <div class="chips" role="group" aria-label="Filtrar por estado">${ficha('activos', 'Todos')}${ficha('bajo', 'Stock bajo')}${ficha('agotados', 'Agotados')}${cuantos('perdida') ? ficha('perdida', 'Revisar precio') : ''}</div>
+    <div class="con-ficha"><section id="tabla-productos"></section><aside class="ficha" id="ficha" aria-label="Ficha del producto"></aside></div>`;
 
+  const ganancia = (p) => !p.costo ? '—' : `<span class="${p.precioActual <= p.costo ? 'texto-perdida' : ''}">${cop(p.precioActual - p.costo)}</span>`;
+  const stock = (p) => {
+    if (!p.activo) return estadoProducto(p);
+    const reservado = p.reservado ? ` <span class="suave" title="Reservadas por pedidos">(${p.reservado} res.)</span>` : '';
+    if (p.combo) return `<span title="Sets que se pueden armar con lo que hay">${p.disponible} set(s)</span>${reservado}`;
+    if (p.existencias === 0) return '<span class="etiqueta agotado">Agotado</span>';
+    return (p.stockBajo ? `<span class="etiqueta bajo">Quedan ${p.existencias}</span>` : p.existencias) + reservado;
+  };
+  const abrir = (id) => {
+    estado.elegido = id;
+    $$('#tabla-productos tr[data-id]').forEach((f) => f.classList.toggle('elegida', Number(f.dataset.id) === id));
+    return intentar(() => detalleProducto(todos.find((p) => p.id === id)));
+  };
   const dibujar = () => {
-    const texto = normalizar($('#buscar-inv').value);
-    const categoria = Number($('#filtro-categoria').value) || null;
-    const lista = todos.filter((p) => ({
-      activos: p.activo, bajo: p.activo && p.stockBajo && p.existencias > 0, agotados: p.activo && p.existencias === 0, sets: p.activo && p.combo, inactivos: !p.activo && !porActivar(p), revista: porActivar(p),
-    }[filtro])
+    const texto = normalizar(estado.texto);
+    const categoria = Number(estado.categoria) || null;
+    const lista = todos.filter((p) => FILTROS[estado.filtro](p)
       && (!categoria || p.categoriaId === categoria)
       && (!texto || normalizar(`${p.nombre} ${p.codigo} ${p.codigoRevista || ''} ${p.marca} ${p.categoriaNombre || ''}`).includes(texto)));
-    const visibles = filtro === 'revista' ? lista.slice(0, MAX_REVISTA) : lista;
-    const activos = todos.filter((p) => p.activo).length;
+    const visibles = lista.slice(0, estado.cuantos);
     $('#tabla-productos').innerHTML = lista.length ? `
-      ${filtro === 'revista' ? '<div class="aviso-caja" style="margin-bottom:12px"><span>Ya están creados, pero los clientes no los ven. Cuando compres uno, escríbelo en <a href="#compras">Registrar compra</a> con su código de revista: ahí se activa solo, con su costo y el precio sugerido.</span></div>' : ''}
-      <div class="tabla-contenedor"><table>
-        <caption class="suave" style="text-align:left;padding:10px 14px">Toca un producto para ver sus lotes y opciones</caption>
-        <thead><tr><th>Producto</th><th>Marca</th><th>Categoría</th><th class="num">Existencia</th><th class="num">Mínimo</th><th class="num">Costo vigente</th><th class="num">Precio</th><th>Estado</th></tr></thead>
-        <tbody>${visibles.map((p) => `<tr class="seleccionable ${p.activo ? '' : 'inactivo'} ${p.id === seleccionado ? 'seleccionada' : ''}" data-id="${p.id}" tabindex="0">
-          <td><div class="producto-celda"><img class="miniatura" src="${fotoProducto(p)}" alt="" loading="lazy"><div><strong>${esc(p.nombre)}</strong><span>${esc(p.codigo)}${p.codigoRevista ? ` · revista ${esc(p.codigoRevista)}` : ''}${p.combo ? ' · <span class="etiqueta numero">Set</span>' : ''}</span></div></div></td>
-          <td>${esc(p.marca)}</td><td>${esc(p.categoriaNombre || '—')}</td>
-          <td class="num">${p.combo ? `<span title="Sets que se pueden armar con lo que hay">${p.disponible}</span>` : p.existencias}${p.reservado ? ` <span class="suave" title="Reservadas por pedidos">(${p.reservado} res.)</span>` : ''}</td>
-          <td class="num">${p.combo ? '—' : p.stockMinimo}</td><td class="num">${cop(p.costo)}</td><td class="num">${p.ofertaActiva
-            ? `<s class="suave">${cop(p.precioVenta)}</s><br><strong class="precio-oferta">${cop(p.precioOferta)}</strong>` : cop(p.precioVenta)}</td>
-          <td>${estadoProducto(p)}</td></tr>`).join('')}</tbody>
-      </table><div class="pie-tabla">${filtro === 'revista' ? `Mostrando ${visibles.length} de ${lista.length} productos de revista${lista.length > visibles.length ? '. Busca por nombre o código para ver los demás' : ''}` : filtro === 'inactivos' ? `${lista.length} producto(s) desactivado(s)` : `Mostrando ${lista.length} de ${activos} productos activos`}</div></div>`
+      ${estado.filtro === 'revista' ? '<div class="aviso-caja" style="margin-bottom:12px"><span>Ya están creados, pero los clientes no los ven. Cuando compres uno, escríbelo en <a href="#compras">Registrar compra</a> con su código de revista: ahí se activa solo, con su costo y el precio sugerido.</span></div>' : ''}
+      <div class="tabla-contenedor compacta"><table>
+        <thead><tr><th>Producto</th><th class="num">Stock</th><th class="num">Costo</th><th class="num">Precio</th><th class="num">Ganancia</th></tr></thead>
+        <tbody>${visibles.map((p) => `<tr class="seleccionable ${p.activo ? '' : 'inactivo'} ${p.id === estado.elegido ? 'elegida' : ''}" data-id="${p.id}" tabindex="0">
+          <td><div class="producto-celda"><img class="miniatura" src="${fotoProducto(p)}" alt="" loading="lazy"><div><strong>${esc(p.nombre)}</strong><span>${esc(p.codigo)} · ${esc(p.marca)}${p.codigoRevista ? ` · revista ${esc(p.codigoRevista)}` : ''}${p.combo ? ' · Set' : ''}</span>
+            ${bajoCosto(p) ? `<span class="solo-movil texto-perdida">${p.precioActual < p.costo ? 'Pierdes ' + cop(p.costo - p.precioActual) + ' por unidad' : 'No deja ganancia'}</span>` : ''}</div></div></td>
+          <td class="num">${stock(p)}</td><td class="num oculta">${p.costo ? cop(p.costo) : '<span class="texto-aviso">Sin costo</span>'}</td>
+          <td class="num"><strong>${p.ofertaActiva ? `<s class="suave" style="font-weight:400">${cop(p.precioVenta)}</s> <span class="precio-oferta">${cop(p.precioOferta)}</span>` : cop(p.precioVenta)}</strong></td>
+          <td class="num oculta">${ganancia(p)}</td></tr>`).join('')}</tbody>
+      </table><div class="pie-tabla">Mostrando ${visibles.length} de ${lista.length} producto(s)</div></div>${botonVerMas(visibles.length, lista.length)}`
       : `<div class="tarjeta vacio">${todos.length ? 'No hay productos con ese filtro.' : 'Aún no tienes productos. Crea el primero con «Nuevo producto».'}</div>`;
     $$('#tabla-productos tr[data-id]').forEach((fila) => {
-      const abrir = () => { seleccionado = Number(fila.dataset.id); dibujar(); intentar(() => detalleProducto(todos.find((p) => p.id === seleccionado))); };
-      fila.addEventListener('click', abrir);
-      fila.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrir(); });
+      fila.addEventListener('click', () => abrir(Number(fila.dataset.id)));
+      fila.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrir(Number(fila.dataset.id)); });
     });
+    $('#tabla-productos [data-ver-mas]')?.addEventListener('click', () => { estado.cuantos += POR_PARTE; dibujar(); });
+    // En pantallas anchas la ficha siempre muestra algo: el elegido o el primero de la lista.
+    if (hayFicha()) {
+      if (visibles.length) abrir(visibles.some((p) => p.id === estado.elegido) ? estado.elegido : visibles[0].id);
+      else $('#ficha').innerHTML = '<p class="vacio">Sin producto elegido.</p>';
+    }
   };
+  const marcarFiltro = () => {
+    $$('[data-filtro]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.filtro === estado.filtro)));
+    $('#mas-vistas').value = ['sets', 'inactivos', 'revista'].includes(estado.filtro) ? estado.filtro : 'activos';
+  };
+  const cambiar = (cambios) => { Object.assign(estado, cambios, { cuantos: POR_PARTE }); marcarFiltro(); dibujar(); };
 
   let espera;
-  $('#buscar-inv').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(dibujar, 150); });
-  $('#filtro-categoria').addEventListener('change', dibujar);
-  $$('[data-filtro]').forEach((b) => b.addEventListener('click', () => {
-    filtro = b.dataset.filtro;
-    $$('[data-filtro]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    dibujar();
-  }));
+  $('#buscar-inv').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(() => $('#buscar-inv') && cambiar({ texto: $('#buscar-inv').value }), 200); });
+  $('#filtro-categoria').addEventListener('change', (e) => cambiar({ categoria: e.target.value }));
+  $('#mas-vistas').addEventListener('change', (e) => cambiar({ filtro: e.target.value }));
+  $$('[data-filtro]').forEach((b) => b.addEventListener('click', () => cambiar({ filtro: b.dataset.filtro })));
+  marcarFiltro();
   dibujar();
+  if (estado.abrirUnico) {
+    estado.abrirUnico = false;
+    const p = todos.find((x) => x.codigo === estado.texto);
+    if (p && !hayFicha()) abrir(p.id);
+  }
 }
 
-/** Lotes y acciones del producto elegido (debajo de la tabla, como en el diseno). */
+/** La ficha va al lado de la lista si la pantalla es ancha; en el celular, en una ventana. */
+const hayFicha = () => { const f = $('#ficha'); return !!f && getComputedStyle(f).display !== 'none'; };
+let turnoFicha = 0;
+function mostrarFicha(titulo, foto, cuerpo) {
+  if (!hayFicha()) return abrirModal(titulo, `<div class="cuerpo">${foto}${cuerpo}</div>`);
+  const f = $('#ficha');
+  f.innerHTML = `${foto}<div class="cuerpo"><h2>${titulo}</h2>${cuerpo}</div>`;
+  f.scrollTop = 0;
+  return f;
+}
+
+const fotoFicha = (p) => `<div class="foto"><img src="${fotoProducto(p)}" alt=""></div>`;
+const accionFicha = (accion, ic, texto) => `<button type="button" data-accion="${accion}">${icono(ic)}${texto}${icono('derecha', 16).replace('icono-svg', 'icono-svg fin')}</button>`;
+const pieFicha = (p, que) => `<div>
+  <button type="button" class="enlace-boton ${p.activo ? 'peligro' : ''}" data-accion="activo">${p.activo ? 'Desactivar' : 'Activar'} ${que}</button>
+  ${p.activo ? '' : '<button type="button" class="enlace-boton peligro" data-accion="eliminar">Eliminar</button>'}</div>`;
+
+/** Aviso de un producto que no deja ganancia y, si se puede, el boton para subirlo al precio sugerido. */
+function avisoPerdida(p) {
+  if (!bajoCosto(p)) return '';
+  const falta = p.costo - p.precioActual;
+  const puede = !p.ofertaActiva && p.precioSugerido > p.precioVenta;
+  return `<div class="bloque-perdida"><div>${icono('alerta')}<span>${falta > 0 ? `Pierdes ${cop(falta)} en cada unidad.` : 'Se vende por lo mismo que costó.'} ${puede ? `El precio sugerido es ${cop(p.precioSugerido)}.`
+    : p.ofertaActiva ? 'Es por la oferta: cámbiala en «Editar».' : ''}</span></div>
+    ${puede ? `<button type="button" class="primario" data-accion="sugerido">Cambiar a ${cop(p.precioSugerido)}</button>` : ''}</div>`;
+}
+
+/** Lotes y acciones del producto elegido. */
 async function detalleProducto(p) {
-  if (p.combo) return detalleSet(p);
+  if (p.combo) { turnoFicha++; return detalleSet(p); }
+  const mio = ++turnoFicha;
   const lotes = await api(`/api/inventario/${p.id}/lotes`);
-  const recargar = inventario;
-  $('#detalle-producto').innerHTML = `
-    <div class="tarjeta" style="display:flex;flex-direction:column;gap:16px">
-      <div class="fila" style="justify-content:space-between">
-        <h2 style="margin:0">Lotes de ${esc(p.nombre)}</h2>
-        <span class="suave">Total disponible: <strong>${p.disponible}</strong> unidad(es)${p.reservado ? ` · ${p.reservado} reservada(s)` : ''}</span>
-      </div>
-      <div class="acciones-producto">
-        <button type="button" class="pequeno" data-accion="editar">Editar producto</button>
-        <button type="button" class="pequeno" data-accion="fotos">Fotos (${p.imagenes.length})</button>
-        <button type="button" class="pequeno" data-accion="ajustar">Ajustar existencias</button>
-        <button type="button" class="pequeno" data-accion="historial">Historial de precios</button>
-        <button type="button" class="pequeno" data-accion="trazabilidad">Trazabilidad (entradas y salidas)</button>
-        <button type="button" class="pequeno ${p.activo ? 'peligro' : ''}" data-accion="activo">${p.activo ? 'Desactivar' : 'Activar'}</button>
-        ${p.activo ? '' : '<button type="button" class="pequeno peligro" data-accion="eliminar">Eliminar</button>'}
-      </div>
+  if (mio !== turnoFicha) return; // ya se eligio otro producto
+  const recargar = volverAInventario;
+  const m = mostrarFicha(esc(p.nombre), fotoFicha(p), `
+      <p class="suave" style="margin:-10px 0 0">${esc(p.codigo)} · ${esc(p.marca)}${p.categoriaNombre ? ' · ' + esc(p.categoriaNombre) : ''}${p.codigoRevista ? ` · revista ${esc(p.codigoRevista)}` : ''} ${estadoProducto(p)}</p>
+      <div class="tres"><span>Precio<strong>${cop(p.precioActual)}</strong></span><span>Costo<strong>${cop(p.costo)}</strong></span>
+        <span>Ganancia<strong class="${p.costo && p.precioActual <= p.costo ? 'en-perdida' : ''}">${p.costo ? cop(p.precioActual - p.costo) : '—'}</strong></span>
+        <span>Stock<strong>${p.existencias}</strong></span><span>Mínimo<strong>${p.stockMinimo}</strong></span>${p.reservado ? `<span>Reservado<strong>${p.reservado}</strong></span>` : ''}</div>
+      ${avisoPerdida(p)}
       ${p.precioOferta ? `<p style="margin:0"><span class="etiqueta numero">Oferta</span> ${cop(p.precioOferta)} en lugar de ${cop(p.precioVenta)} (−${Math.round((1 - p.precioOferta / p.precioVenta) * 100)} %) · ${textoVigencia(p)}${p.ofertaActiva ? '' : ' · <strong>no está activa hoy</strong>'}</p>` : ''}
-      <p class="suave" style="margin:0">Las ventas descuentan primero del lote más antiguo (PEPS).${p.precioVenta !== p.precioSugerido ? ` Precio sugerido con el costo actual: ${cop(p.precioSugerido)}.` : ''}</p>
-      <div class="tabla-contenedor"><table>
-        <thead><tr><th>Fecha de entrada</th><th>Origen</th><th class="num">Entró</th><th class="num">Quedan</th><th class="num">Costo unitario</th></tr></thead>
-        <tbody>${lotes.map((l) => `<tr class="${l.cantidadDisponible ? '' : 'inactivo'}"><td>${fechaCorta(l.fecha)}</td><td>${esc(l.origen)}</td><td class="num">${l.cantidadInicial}</td><td class="num">${l.cantidadDisponible}</td><td class="num">${cop(l.costoUnitario)}</td></tr>`).join('')
-          || '<tr><td colspan="5" class="vacio">Sin lotes todavía. Registra una entrada de mercancía.</td></tr>'}</tbody>
-      </table></div>
-    </div>`;
+      ${!bajoCosto(p) && p.costo && p.precioVenta !== p.precioSugerido ? `<p class="suave" style="margin:0">Precio sugerido con el costo actual: ${cop(p.precioSugerido)}.</p>` : ''}
+      <div class="dos-botones"><button type="button" data-accion="editar">${icono('editar', 18)}Editar</button><button type="button" data-accion="fotos">${icono('foto', 18)}Fotos (${p.imagenes.length})</button></div>
+      <div class="lista-acciones">${accionFicha('ajustar', 'caja', 'Ajustar existencias')}${accionFicha('historial', 'etiqueta', 'Historial de precios')}${accionFicha('trazabilidad', 'repetir', 'Entradas y salidas')}</div>
+      <div><h3 style="margin:0 0 4px">Lotes que entraron</h3>
+        <div class="renglones">${lotes.map((l) => `<div><span>${fechaCorta(l.fecha)} · ${esc(l.origen)}<br><small>quedan ${l.cantidadDisponible} de ${l.cantidadInicial}</small></span><span>${cop(l.costoUnitario)}</span></div>`).join('') || '<p class="suave" style="margin:0">Todavía no ha entrado mercancía. Registra una compra.</p>'}</div>
+        ${lotes.length ? '<small class="suave">Se vende primero lo que entró antes.</small>' : ''}</div>
+      ${pieFicha(p, 'producto')}`);
   const acciones = {
     editar: () => formularioProducto(p, recargar),
     fotos: () => gestionarImagenes(p.id, recargar),
     ajustar: () => ajustarInventario(p, recargar),
     historial: () => historialPrecios(p),
+    sugerido: () => {
+      if (!confirm(`¿Cambiar el precio de «${p.nombre}» de ${cop(p.precioVenta)} a ${cop(p.precioSugerido)}? También cambia en el catálogo.`)) return;
+      intentar(async () => {
+        await api('/api/productos/' + p.id, { metodo: 'PUT', datos: {
+          nombre: p.nombre, marca: p.marca, categoriaId: p.categoriaId, descripcion: p.descripcion, costo: p.costo, precioVenta: p.precioSugerido,
+          stockMinimo: p.stockMinimo, precioOferta: p.precioOferta, ofertaDesde: p.ofertaDesde, ofertaHasta: p.ofertaHasta } });
+        cerrarModal();
+        avisar(`${p.nombre} quedó en ${cop(p.precioSugerido)}`);
+        recargar();
+      });
+    },
     trazabilidad: () => {
+      cerrarModal();
       $$('[data-pestana]').forEach((x) => x.classList.toggle('activo', x.dataset.pestana === 'trazabilidad'));
       intentar(() => trazabilidad(p.id));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     activo: () => intentar(async () => {
       await api(`/api/productos/${p.id}/activo`, { metodo: 'PUT', datos: { activo: !p.activo } });
+      cerrarModal();
       avisar(p.activo ? 'Producto desactivado (su historial se conserva)' : 'Producto activado');
       recargar();
     }),
@@ -644,45 +857,36 @@ async function detalleProducto(p) {
       if (!confirm(`¿Eliminar definitivamente ${p.codigo} «${p.nombre}»? Solo se puede si nunca tuvo compras, ventas ni movimientos.`)) return;
       intentar(async () => {
         await api(`/api/productos/${p.id}`, { metodo: 'DELETE' });
+        cerrarModal();
         avisar('Producto eliminado');
         recargar();
       });
     },
   };
-  $$('#detalle-producto [data-accion]').forEach((b) => b.addEventListener('click', acciones[b.dataset.accion]));
-  $('#detalle-producto').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  $$('[data-accion]', m).forEach((b) => b.addEventListener('click', acciones[b.dataset.accion]));
 }
 
 /** Un set no tiene lotes: se muestra lo que incluye y para cuantos sets alcanza cada producto. */
 function detalleSet(p) {
-  const recargar = inventario;
+  const recargar = volverAInventario;
   const ahorro = p.precioSeparado - p.precioActual;
-  $('#detalle-producto').innerHTML = `
-    <div class="tarjeta" style="display:flex;flex-direction:column;gap:16px">
-      <div class="fila" style="justify-content:space-between">
-        <h2 style="margin:0">Qué incluye ${esc(p.nombre)}</h2>
-        <span class="suave">Alcanza para <strong>${p.disponible}</strong> set(s)${p.reservado ? ` · ${p.reservado} pedido(s) pendiente(s)` : ''}</span>
-      </div>
-      <div class="acciones-producto">
-        <button type="button" class="pequeno" data-accion="editar">Editar set</button>
-        <button type="button" class="pequeno" data-accion="fotos">Fotos (${p.imagenes.length})</button>
-        <button type="button" class="pequeno" data-accion="historial">Historial de precios</button>
-        <button type="button" class="pequeno ${p.activo ? 'peligro' : ''}" data-accion="activo">${p.activo ? 'Desactivar' : 'Activar'}</button>
-        ${p.activo ? '' : '<button type="button" class="pequeno peligro" data-accion="eliminar">Eliminar</button>'}
-      </div>
-      <p style="margin:0">Precio del set <strong>${cop(p.precioActual)}</strong> · por separado ${cop(p.precioSeparado)}${ahorro > 0 ? ` · el cliente ahorra ${cop(ahorro)}` : ''} · costo ${cop(p.costo)} · utilidad <strong>${cop(p.precioActual - p.costo)}</strong></p>
-      <p class="suave" style="margin:0">El set no tiene existencias propias: al venderlo salen del inventario los productos que incluye (PEPS). Para tener más sets, registra la entrada de esos productos.</p>
-      <div class="tabla-contenedor"><table>
-        <thead><tr><th>Producto</th><th class="num">Por set</th><th class="num">Disponibles</th><th class="num">Alcanza para</th><th class="num">Precio suelto</th></tr></thead>
-        <tbody>${p.componentes.map((c) => `<tr><td>${esc(c.nombre)} <span class="suave">${esc(c.codigo)}</span></td><td class="num">${c.cantidad}</td><td class="num">${c.disponible}</td><td class="num">${Math.floor(c.disponible / c.cantidad)} set(s)</td><td class="num">${cop(c.precioActual)}</td></tr>`).join('')}</tbody>
-      </table></div>
-    </div>`;
+  const m = mostrarFicha(esc(p.nombre), fotoFicha(p), `
+      <p class="suave" style="margin:-10px 0 0">${esc(p.codigo)} · ${esc(p.marca)} · Set ${p.activo ? '' : estadoProducto(p)}</p>
+      <div class="tres"><span>Precio<strong>${cop(p.precioActual)}</strong></span><span>Costo<strong>${cop(p.costo)}</strong></span><span>Ganancia<strong class="${p.precioActual <= p.costo ? 'en-perdida' : ''}">${cop(p.precioActual - p.costo)}</strong></span></div>
+      <p style="margin:0">Alcanza para <strong>${p.disponible}</strong> set(s)${p.reservado ? ` · ${p.reservado} pedido(s) pendiente(s)` : ''}. Por separado costaría ${cop(p.precioSeparado)}${ahorro > 0 ? `: el cliente ahorra ${cop(ahorro)}` : ''}.</p>
+      <div class="dos-botones"><button type="button" data-accion="editar">${icono('editar', 18)}Editar</button><button type="button" data-accion="fotos">${icono('foto', 18)}Fotos (${p.imagenes.length})</button></div>
+      <div class="lista-acciones">${accionFicha('historial', 'etiqueta', 'Historial de precios')}</div>
+      <div><h3 style="margin:0 0 4px">Qué incluye</h3>
+        <div class="renglones">${p.componentes.map((c) => `<div><span>${c.cantidad} × ${esc(c.nombre)}<br><small>${c.disponible} disponibles · alcanza para ${Math.floor(c.disponible / c.cantidad)}</small></span><span>${cop(c.precioActual)}</span></div>`).join('')}</div>
+        <small class="suave">Al vender el set salen del inventario los productos que incluye.</small></div>
+      ${pieFicha(p, 'set')}`);
   const acciones = {
     editar: () => intentar(() => formularioSet(p, recargar)),
     fotos: () => gestionarImagenes(p.id, recargar),
     historial: () => historialPrecios(p),
     activo: () => intentar(async () => {
       await api(`/api/productos/${p.id}/activo`, { metodo: 'PUT', datos: { activo: !p.activo } });
+      cerrarModal();
       avisar(p.activo ? 'Set desactivado: ya no aparece en el catálogo' : 'Set activado');
       recargar();
     }),
@@ -690,13 +894,13 @@ function detalleSet(p) {
       if (!confirm(`¿Eliminar definitivamente el set ${p.codigo} «${p.nombre}»? Solo se puede si nunca se vendió ni se pidió.`)) return;
       intentar(async () => {
         await api(`/api/productos/${p.id}`, { metodo: 'DELETE' });
+        cerrarModal();
         avisar('Set eliminado');
         recargar();
       });
     },
   };
-  $$('#detalle-producto [data-accion]').forEach((b) => b.addEventListener('click', acciones[b.dataset.accion]));
-  $('#detalle-producto').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  $$('[data-accion]', m).forEach((b) => b.addEventListener('click', acciones[b.dataset.accion]));
 }
 
 /** Crear o editar un set: se eligen los productos que incluye y su precio. */
@@ -808,7 +1012,7 @@ function formularioProducto(p, recargar) {
       <p class="ancho suave" style="margin:0">Sin fechas, la oferta dura hasta que borres el precio de oferta. En el catálogo se ve el precio normal tachado.</p>
       <label class="ancho">Fotos ${p?.imagenes.length ? `(ya tiene ${p.imagenes.length}; las nuevas se agregan)` : '(desde el celular puedes tomarla con la cámara)'}
         <input type="file" id="fotos-producto" accept="image/*" multiple></label>
-      ${p ? '' : '<p class="ancho suave">Las existencias se cargan registrando una <strong>Entrada de mercancía</strong> (o un ajuste de inventario).</p>'}
+      ${p ? '' : '<p class="ancho suave">Las existencias se cargan registrando una <strong>Compra</strong> (o un ajuste de inventario).</p>'}
     </form>
     <div class="modal-pie"><button data-cerrar>Cancelar</button><button class="primario" form="form-producto">Guardar</button></div>`);
   const form = $('#form-producto', m);
@@ -1096,10 +1300,16 @@ async function compras() {
   const faltantes = transito ? transito.items.filter((i) => !sePuede(i)) : [];
   vista().innerHTML = `
     <header class="cabecera">
-      <div class="titulo-numero"><h1>Entrada de mercancía</h1><span class="etiqueta numero">${numero.numero}</span></div>
+      <div><div class="titulo-numero"><h1>Registrar compra</h1><span class="etiqueta numero">${numero.numero}</span></div><p class="sub">La mercancía entra al inventario al registrarla</p></div>
+      <div class="acciones">
+        <button type="button" id="bajar-productos">Lista de productos</button>
+        <button type="button" id="bajar-plantilla">${icono('archivo', 18)}Descargar plantilla</button>
+        <label class="boton" style="cursor:pointer;flex-direction:row;font-size:15px" title="Llena la plantilla con código y cantidad y súbela: el formulario se llena solo">${icono('subir', 18)}Subir archivo
+          <input type="file" id="subir-compra" accept=".xlsx,.csv" hidden ${comprables.length ? '' : 'disabled'}></label>
+      </div>
     </header>
     <div class="pagina-doble">
-      <section class="tarjeta principal">
+      <div class="principal" style="flex:999 1 460px">
         ${comprables.length ? '' : '<div class="aviso-caja">Primero crea tus productos en <a href="#inventario">Inventario</a>; luego registra aquí lo que llega.</div>'}
         ${base ? `<div class="aviso-caja">La compra ${base.numero} quedó anulada. Corrige lo que estaba mal y registra: quedará como compra nueva.
           ${base.pagado ? ` Ya le habías pagado ${cop(base.pagado)} al proveedor; ese valor aparece como pagado.` : ''}</div>` : ''}
@@ -1107,27 +1317,25 @@ async function compras() {
           Ajusta las cantidades a lo que <strong>realmente llegó</strong>, completa el pago y pulsa «Registrar compra»: en ese momento entra al inventario.
           ${faltantes.length ? `<br><strong>Ojo:</strong> ${faltantes.map((i) => esc(i.productoNombre)).join(', ')} está(n) inactivo(s) y no se cargaron; actívalos en Inventario si llegaron.` : ''}
           <div style="margin-top:8px"><button type="button" class="pequeno" id="cancelar-recibir">No recibir ahora</button></div></div>` : ''}
-        <form id="form-compra" style="display:flex;flex-direction:column;gap:20px">
-          <div class="campos">
+        <form id="form-compra" class="pila">
+          <section class="tarjeta"><h2>Proveedor</h2><div class="campos">
             <label>Fecha <input type="date" name="fecha" value="${base ? base.fecha : hoyISO()}"></label>
             <label>Proveedor (opcional, texto libre) <input name="proveedor" value="${esc(base?.proveedor ?? transito?.proveedor)}" placeholder="Ej. Distribuidora Andina"></label>
-          </div>
-          <div>
-            <h2 style="font-size:1.5rem">Productos recibidos</h2>
-            <label>Buscar y agregar por código de revista o nombre
-              <input id="buscar-compra" type="search" placeholder="Ej. 127109 o labial" autocomplete="off"></label>
+          </div></section>
+          <section class="tarjeta">
+            <h2>Productos recibidos</h2>
+            <p class="suave" style="margin:-6px 0 12px">Escribe el código de revista o el nombre para agregarlos.</p>
+            <div class="buscador">${icono('buscar')}<input id="buscar-compra" type="search" placeholder="Ej. 127109 o labial" aria-label="Buscar y agregar por código de revista o nombre" autocomplete="off"></div>
             <ul class="recientes" id="resultados-compra" hidden></ul>
             <div class="lineas-compra" id="lineas"></div>
             <button type="button" class="contorno" id="agregar-linea" style="margin-top:8px">${icono('mas', 18)}Agregar producto</button>
-          </div>
-          <div>
-            <h3>Costos adicionales</h3>
+          </section>
+          <section class="tarjeta" style="display:flex;flex-direction:column;gap:16px">
+            <div><h2>Costos y pago</h2><p class="suave" style="margin:-6px 0 0">El transporte se guarda aparte: no se reparte entre los productos.</p></div>
             <div class="campos">
-              <label>Concepto <input name="notaCostosAdicionales" value="${esc(base?.notaCostosAdicionales)}" placeholder="Transporte"></label>
+              <label>Costo adicional <input name="notaCostosAdicionales" value="${esc(base?.notaCostosAdicionales)}" placeholder="Transporte"></label>
               <label>Valor <input type="number" min="0" name="costosAdicionales" value="${base?.costosAdicionales ?? 0}" data-numero></label>
             </div>
-            <p class="suave" style="font-size:13px;margin:8px 0 0">Se registra por separado: no se reparte entre los productos.</p>
-          </div>
           <div class="campos">
             <fieldset class="opciones"><legend>Método de pago</legend>${pastillas('metodoPago', [['EFECTIVO', 'Efectivo'], ['TRANSFERENCIA', 'Transferencia'], ['NEQUI', 'Nequi']], base?.pagos[0]?.metodo || 'EFECTIVO')}</fieldset>
             <fieldset class="opciones"><legend>Estado del pago</legend>${pastillas('estadoPago', [['PAGADA', 'Pagada'], ['PARCIAL', 'Pago parcial'], ['CREDITO', 'A crédito']], base ? (base.pagado >= base.total ? 'PAGADA' : base.pagado ? 'PARCIAL' : 'CREDITO') : 'PAGADA')}</fieldset>
@@ -1137,30 +1345,20 @@ async function compras() {
             <label>Vencimiento del saldo <input type="date" name="fechaVencimiento" value="${base?.fechaVencimiento || ''}"></label>
           </div>
           <label class="check"><input type="checkbox" name="actualizarPrecios"> Actualizar el precio de venta al sugerido con el nuevo costo</label>
-          <div class="resumen">
-            <div class="suave-fila"><span>Total mercancía</span><span id="r-total">$0</span></div>
-            <div class="suave-fila"><span>Pagado ahora</span><span id="r-pagado">$0</span></div>
-            <div class="total"><span>Saldo pendiente</span><span id="r-saldo">$0</span></div>
-          </div>
-          <button class="primario ancho-total" ${comprables.length ? '' : 'disabled'}>${transito ? 'Registrar compra (ya llegó)' : 'Registrar compra'}</button>
-          <button type="button" class="contorno ancho-total" id="guardar-transito" ${comprables.length ? '' : 'disabled'}>${transito ? 'Guardar cambios del pedido (sigue en tránsito)' : 'Guardar en tránsito (aún no llega)'}</button>
-          <p class="suave" style="font-size:13px;margin:-8px 0 0">«En tránsito» guarda el pedido sin tocar el inventario ni las cuentas. Cuando llegue, lo abres y lo registras.</p>
+          </section>
         </form>
-      </section>
-      <aside class="lateral-derecho">
+      </div>
+      <aside class="lateral-derecho" style="position:static">
+        <section class="destacada total-compra">
+          <h2 class="rotulo">Total de la compra</h2><div class="cifra-grande" id="r-total">$0</div>
+          <div class="renglones"><div><span id="r-unidades"></span></div><div><span>Pagado ahora</span><span id="r-pagado">$0</span></div><div><span>Queda debiendo</span><span id="r-saldo">$0</span></div></div>
+          <button class="primario ancho-total" form="form-compra" style="min-height:52px" ${comprables.length ? '' : 'disabled'}>${transito ? 'Registrar compra (ya llegó)' : 'Registrar compra'}</button>
+          <button type="button" class="ancho-total" id="guardar-transito" style="white-space:normal" ${comprables.length ? '' : 'disabled'}>${transito ? 'Guardar cambios (sigue en tránsito)' : 'Guardar en tránsito (aún no llega)'}</button>
+          <p style="font-size:14px;margin:0">«En tránsito» guarda el pedido sin tocar el inventario ni las cuentas. Cuando llegue, lo abres y lo registras.</p>
+        </section>
         <section class="tarjeta">
           <h2 style="margin:0 0 8px">En tránsito</h2>
           <ul class="recientes" id="transitos"></ul>
-        </section>
-        <section class="tarjeta archivo-compra">
-          <h2 style="margin:0 0 4px">Cargar desde archivo</h2>
-          <p class="suave" style="font-size:13px;margin:0 0 12px">Llena la plantilla con código y cantidad, súbela y el formulario se llena solo. Revisas y registras como siempre.</p>
-          <div class="fila" style="flex-wrap:wrap;gap:8px">
-            <button type="button" class="contorno pequeno" id="bajar-plantilla">Descargar plantilla</button>
-            <button type="button" class="contorno pequeno" id="bajar-productos">Lista de productos</button>
-          </div>
-          <label class="boton primario ancho-total" style="margin-top:12px;cursor:pointer">Subir archivo
-            <input type="file" id="subir-compra" accept=".xlsx,.csv" hidden ${comprables.length ? '' : 'disabled'}></label>
         </section>
         <section class="tarjeta">
           <div class="fila" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Compras recientes</h2>
@@ -1177,8 +1375,17 @@ async function compras() {
   const estado = () => form.querySelector('[name=estadoPago]:checked').value;
   const refrescar = () => {
     $$('.linea', lineas).forEach((l) => {
-      l.querySelector('.subtotal').textContent = cop(Number(l.querySelector('[name=cantidad]').value || 0) * Number(l.querySelector('[name=costo]').value || 0));
+      const costo = Number(l.querySelector('[name=costo]').value || 0);
+      l.querySelector('.subtotal').textContent = cop(Number(l.querySelector('[name=cantidad]').value || 0) * costo);
+      // Aviso si con este costo el producto se venderia sin ganancia.
+      const p = comprables.find((x) => x.id === Number(l.querySelector('select').value));
+      const aviso = l.querySelector('.bajo-precio');
+      aviso.hidden = !(costo > 0 && p?.precioActual > 0 && costo >= p.precioActual) || form.actualizarPrecios.checked;
+      if (!aviso.hidden) aviso.innerHTML = `${icono('alerta')}<span>Hoy se vende a ${cop(p.precioActual)}, ${costo > p.precioActual ? 'menos que' : 'lo mismo que'} este costo. Para subirlo al precio sugerido, marca abajo «Actualizar el precio de venta».</span>`;
     });
+    const unidades = $$('[name=cantidad]', lineas).reduce((s, c) => s + Number(c.value || 0), 0);
+    const cuantos = $$('.linea', lineas).length;
+    $('#r-unidades').textContent = `${cuantos} producto${cuantos === 1 ? '' : 's'} · ${unidades} unidad${unidades === 1 ? '' : 'es'}${Number(form.costosAdicionales.value) ? ` · aparte, ${cop(Number(form.costosAdicionales.value))} de costos adicionales` : ''}`;
     const t = total();
     const e = estado();
     $('#campos-saldo').hidden = e === 'PAGADA';
@@ -1198,7 +1405,7 @@ async function compras() {
       <label>Cantidad <input type="number" name="cantidad" min="1" value="${previo?.cantidad ?? 1}"></label>
       <label>Costo unitario <input type="number" name="costo" min="0"></label>
       <div class="subtotal" aria-label="Subtotal">$0</div>
-      <button type="button" class="icono peligro" aria-label="Quitar línea">✕</button>`;
+      <button type="button" class="icono peligro" aria-label="Quitar línea">✕</button><div class="aviso-caja bajo-precio" hidden></div>`;
     const sel = linea.querySelector('select');
     const costo = linea.querySelector('[name=costo]');
     const ponerCosto = () => { costo.value = sel.selectedOptions[0].dataset.costo; refrescar(); };
@@ -1485,48 +1692,90 @@ function formularioAbono() {
 // VENTAS (historial)
 // =====================================================================
 
+const estadoVenta = (v) => v.estado === 'ANULADA' ? '<span class="etiqueta neutra">Anulada</span>'
+  : v.saldo ? `<span class="etiqueta bajo">Debe ${cop(v.saldo)}</span>` : '<span class="etiqueta ok">Pagada</span>';
+
 async function ventas() {
   vista().innerHTML = `
     <header class="cabecera">
       <div><h1>Ventas</h1><p class="sub">Historial, saldos y anulaciones</p></div>
       <div class="acciones"><a class="boton primario" href="#nueva-venta">${icono('mas', 18)}Nueva venta</a></div>
     </header>
-    <div class="barra">
-      <label style="flex:1 1 240px;max-width:360px">Buscar <input type="search" id="buscar-venta" placeholder="Número o cliente"></label>
-      <label>Desde <input type="date" id="desde"></label>
-      <label>Hasta <input type="date" id="hasta"></label>
-      <label class="check" style="min-height:46px"><input type="checkbox" id="pendientes"> Solo con saldo (cuentas por cobrar)</label>
+    <section class="indicadores" id="resumen-ventas" aria-label="Resumen de las ventas"></section>
+    <div class="barra" style="align-items:center">
+      <div class="buscador">${icono('buscar')}<input type="search" id="buscar-venta" placeholder="Número de venta o cliente" aria-label="Buscar por número de venta o cliente"></div>
+      <div class="chips" role="group" aria-label="Periodo">${[['hoy', 'Hoy'], ['semana', 'Esta semana'], ['30', '30 días'], ['mes-pasado', 'Mes pasado'], ['todas', 'Todas'], ['saldo', 'Por cobrar'], ['fechas', 'Elegir fechas']]
+        .map(([v, t]) => `<button type="button" class="chip" data-periodo="${v}" aria-pressed="false">${t}</button>`).join('')}</div>
     </div>
-    <div id="lista" style="display:flex;flex-direction:column;gap:12px"></div>`;
+    <div class="barra" id="rango-ventas" hidden><label>Desde <input type="date" id="desde"></label><label>Hasta <input type="date" id="hasta"></label></div>
+    <div id="lista"></div>`;
+  const NOMBRES = { hoy: 'hoy', semana: 'esta semana', 30: 'en 30 días', 'mes-pasado': 'el mes pasado', todas: 'en total', saldo: 'con saldo', fechas: 'en esas fechas' };
+  let periodo = '30';
+  let cuantas = POR_PARTE;
+  let turno = 0;
   const cargar = () => intentar(async () => {
-    const params = new URLSearchParams({ pendientes: $('#pendientes').checked });
-    if ($('#desde').value) params.set('desde', $('#desde').value);
-    if ($('#hasta').value) params.set('hasta', $('#hasta').value);
+    const mio = ++turno;
     const texto = normalizar($('#buscar-venta').value.trim());
+    const params = new URLSearchParams({ pendientes: periodo === 'saldo' });
+    const rango = periodo === 'fechas' ? { desde: $('#desde').value, hasta: $('#hasta').value } : fechasPeriodo(periodo) || {};
+    // Al buscar se mira todo el historial, no solo el periodo elegido.
+    if (periodo !== 'saldo') params.set('desde', (periodo === 'fechas' || !texto) && rango.desde || '2000-01-01');
+    if (rango.hasta && (periodo === 'fechas' || !texto)) params.set('hasta', rango.hasta);
     const lista = (await api('/api/ventas?' + params)).filter((v) => !texto
       || normalizar(v.numero + ' ' + (v.pedidoNumero || '') + ' ' + (v.clienteNombre || 'cliente general')).includes(texto));
+    if (mio !== turno) return; // ya se pidio otra lista mas reciente
+    lista.sort((x, y) => y.fechaHora.localeCompare(x.fechaHora));
+    const mostrado = texto && periodo !== 'saldo' && periodo !== 'fechas' ? 'todas' : periodo;
+    $$('[data-periodo]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.periodo === mostrado)));
+    const visibles = lista.slice(0, cuantas);
     const activas = lista.filter((v) => v.estado === 'ACTIVA');
+    const suma = (campo, l = activas) => l.reduce((s, v) => s + v[campo], 0);
+    const total = suma('total');
+    $('#resumen-ventas').innerHTML = `
+      <div class="indicador rosa"><span class="titulo">Vendido ${texto ? 'en lo que buscaste' : NOMBRES[mostrado]}</span><span class="valor">${cop(total)}</span><span class="detalle">${activas.length} venta${activas.length === 1 ? '' : 's'}</span></div>
+      <div class="indicador"><span class="titulo">Utilidad</span><span class="valor">${cop(suma('utilidad'))}</span><span class="detalle">${total ? Math.round(suma('utilidad') * 100 / total) + ' % de lo vendido' : ''}</span></div>
+      <div class="indicador"><span class="titulo">Por cobrar de estas ventas</span><span class="valor">${cop(suma('saldo'))}</span></div>`;
+    const dias = new Map();
+    for (const v of visibles) {
+      const dia = v.fechaHora.slice(0, 10);
+      if (!dias.has(dia)) dias.set(dia, []);
+      dias.get(dia).push(v);
+    }
+    const nombreDia = (dia) => (dia === hoyISO() ? 'Hoy, ' : '') + mayusculaSi(dia !== hoyISO(), fechaLocal(dia).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', ...(dia.slice(0, 4) === hoyISO().slice(0, 4) ? {} : { year: 'numeric' }) }));
+    const hora = (v) => new Date(v.fechaHora).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
     $('#lista').innerHTML = lista.length ? `
-      <p class="suave" style="margin:0">${activas.length} venta(s) · Total ${cop(activas.reduce((s, v) => s + v.total, 0))} · Utilidad ${cop(activas.reduce((s, v) => s + v.utilidad, 0))} · Por cobrar ${cop(activas.reduce((s, v) => s + v.saldo, 0))}</p>
-      <div class="tabla-contenedor"><table>
-      <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th class="num">Total</th><th class="num">Utilidad</th><th class="num">Saldo</th><th>Estado</th></tr></thead>
-      <tbody>${lista.map((v) => `<tr class="seleccionable ${v.estado === 'ANULADA' ? 'inactivo' : ''}" data-id="${v.id}" tabindex="0">
-        <td><strong>${v.numero}</strong>${v.pedidoNumero ? ` <span class="suave">${v.pedidoNumero}</span>` : ''}</td>
-        <td>${fechaHora(v.fechaHora)}</td><td>${esc(v.clienteNombre || 'Cliente general')}</td>
-        <td class="num">${cop(v.total)}</td><td class="num">${cop(v.utilidad)}</td>
-        <td class="num">${v.saldo ? cop(v.saldo) : '—'}${v.saldo && v.fechaVencimiento ? ' ' + etiquetaVencimiento(v.fechaVencimiento, v.saldo) : ''}</td>
-        <td>${v.estado === 'ANULADA' ? '<span class="etiqueta neutra">Anulada</span>' : v.saldo ? '<span class="etiqueta bajo">Con saldo</span>' : '<span class="etiqueta ok">Pagada</span>'}</td></tr>`).join('')}</tbody></table></div>`
+      <div class="tabla-contenedor compacta"><table>
+      <thead><tr><th>Venta</th><th>Hora</th><th>Cliente</th><th class="num">Total</th><th class="num">Utilidad</th><th class="num">Estado</th></tr></thead>
+      <tbody>${[...dias].map(([dia, ventasDia]) => {
+        const delDia = activas.filter((v) => v.fechaHora.startsWith(dia)); // el total del dia cuenta tambien las que aun no se muestran
+        return `<tr class="dia"><th colspan="6">${nombreDia(dia)}<span>${delDia.length} venta${delDia.length === 1 ? '' : 's'} · ${cop(suma('total', delDia))}</span></th></tr>`
+          + ventasDia.map((v) => `<tr class="seleccionable ${v.estado === 'ANULADA' ? 'inactivo' : ''}" data-id="${v.id}" tabindex="0">
+        <td><strong>${v.numero}</strong>${v.pedidoNumero ? ` <span class="suave">${v.pedidoNumero}</span>` : ''}<span class="solo-movil suave">${esc(v.clienteNombre || 'Cliente general')} · ${hora(v)}</span></td>
+        <td class="oculta suave">${hora(v)}</td><td class="oculta">${esc(v.clienteNombre || 'Cliente general')}</td>
+        <td class="num"><strong>${cop(v.total)}</strong></td><td class="num oculta ${v.utilidad <= 0 && v.estado === 'ACTIVA' ? 'texto-perdida' : ''}">${cop(v.utilidad)}</td>
+        <td class="num">${v.saldo && v.fechaVencimiento ? etiquetaVencimiento(v.fechaVencimiento, v.saldo) + ' ' : ''}${estadoVenta(v)}</td></tr>`).join('');
+      }).join('')}</tbody></table></div>${botonVerMas(visibles.length, lista.length)}`
       : '<div class="tarjeta vacio">No hay ventas para mostrar.</div>';
+    $('#lista [data-ver-mas]')?.addEventListener('click', () => { cuantas += POR_PARTE; cargar(); });
     $$('#lista tr[data-id]').forEach((fila) => {
       fila.addEventListener('click', () => verVenta(fila.dataset.id, cargar));
       fila.addEventListener('keydown', (e) => { if (e.key === 'Enter') verVenta(fila.dataset.id, cargar); });
     });
   });
-  ['desde', 'hasta', 'pendientes'].forEach((id) => $('#' + id).addEventListener('change', cargar));
+  $$('[data-periodo]').forEach((b) => b.addEventListener('click', () => {
+    const previo = fechasPeriodo(periodo);
+    periodo = b.dataset.periodo;
+    $('#rango-ventas').hidden = periodo !== 'fechas';
+    if (periodo === 'fechas' && !$('#desde').value) { $('#desde').value = previo?.desde || ''; $('#hasta').value = previo?.hasta || hoyISO(); }
+    cuantas = POR_PARTE;
+    cargar();
+  }));
+  ['desde', 'hasta'].forEach((id) => $('#' + id).addEventListener('change', () => { cuantas = POR_PARTE; cargar(); }));
   let espera;
   $('#buscar-venta').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(cargar, 250); });
   await cargar();
 }
+const mayusculaSi = (si, t) => si ? mayuscula(t) : t;
 
 // =====================================================================
 // NUEVA VENTA (pagina de dos columnas, como el diseno)
@@ -1540,52 +1789,67 @@ async function nuevaVenta() {
   const ahora = new Date();
   const etiquetaCliente = (c) => c.nombre + (c.telefono ? ' · ' + c.telefono : '');
 
+  // Marcas con existencias, de la que mas tiene a la que menos.
+  const marcas = [...productosLista.filter((p) => p.disponible > 0).reduce((m, p) => {
+    const clave = normalizar(p.marca).trim();
+    const x = m.get(clave) || { clave, nombre: p.marca, n: 0 };
+    x.n++;
+    return m.set(clave, x);
+  }, new Map()).values()].sort((x, y) => y.n - x.n);
+  let marca = '';
+
   vista().innerHTML = `
     <header class="cabecera">
-      <div class="titulo-numero"><h1>Nueva venta</h1><span class="etiqueta numero">${numero.numero}</span></div>
-      <p class="suave" style="margin:0">${fechaCorta(ahora)} · ${ahora.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })} (se registra automáticamente)</p>
+      <div><div class="titulo-numero"><h1>Nueva venta</h1><span class="etiqueta numero">${numero.numero}</span></div>
+        <p class="sub">${fechaCorta(ahora)} · ${ahora.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</p></div>
+      <div class="acciones solo-ancho"><a class="boton" href="#ventas">${icono('reloj', 18)}Ver historial</a></div>
     </header>
     <div class="pagina-doble">
-      <section class="tarjeta principal">
-        <h2 style="margin:0">Productos</h2>
-        <label>Buscar por nombre, código, categoría o marca
-          <input id="buscar-prod" type="search" placeholder="Ej. labial, P-0003, Aurea" autocomplete="off"></label>
+      <section class="venta-productos" aria-label="Productos">
+        <div class="buscador">${icono('buscar')}<input id="buscar-prod" type="search" placeholder="Nombre, código P-0003 o código de revista" aria-label="Buscar producto por nombre, código, categoría o marca" autocomplete="off"></div>
+        ${marcas.length > 1 ? `<div class="chips" role="group" aria-label="Marca">${[{ clave: '', nombre: 'Todas' }, ...marcas].map((m) => `<button type="button" class="chip" data-marca="${esc(m.clave)}" aria-pressed="${m.clave === ''}">${esc(m.nombre)}</button>`).join('')}</div>` : ''}
         <ul class="lista-productos" id="lista-productos"></ul>
+        <p class="suave" id="cuantos-productos" style="margin:0"></p>
       </section>
       <aside class="lateral-derecho">
-        <section class="tarjeta" style="display:flex;flex-direction:column;gap:16px">
-          <h2 style="margin:0">Venta actual</h2>
+        <section class="tarjeta venta-derecha" id="venta-actual" style="display:flex;flex-direction:column;gap:16px;scroll-margin-top:16px">
+          <div class="titulo-tarjeta"><h2>Venta actual</h2><span class="suave" id="cuantas-unidades"></span></div>
           <div>
-            <label>Cliente (obligatorio si queda saldo)
-              <input id="cliente" list="clientes-lista" placeholder="Cliente general (contado)" autocomplete="off"></label>
+            <label>Cliente
+              <input id="cliente" list="clientes-lista" placeholder="Cliente general" autocomplete="off"></label>
             <datalist id="clientes-lista">${clientesLista.map((c) => `<option value="${esc(etiquetaCliente(c))}"></option>`).join('')}</datalist>
-            <div id="cliente-info" class="suave" style="font-size:13px;margin-top:6px"></div>
+            <div id="cliente-info" class="suave" style="font-size:14px;margin-top:6px"></div>
           </div>
           <ul class="lineas-venta" id="lineas"></ul>
           <div id="advertencias"></div>
-          <div>
-            <button type="button" class="pequeno" id="mostrar-descuento">Descuento a toda la venta</button>
-            <div class="fila" id="descuento-global" hidden style="margin-top:8px">
-              <select id="desc-tipo" style="width:90px"><option value="PORCENTAJE">%</option><option value="VALOR">$</option></select>
-              <input type="number" id="desc-valor" min="0" value="0" style="flex:1" aria-label="Descuento a toda la venta">
-            </div>
-          </div>
           <div class="resumen">
-            <div class="suave-fila"><span>Subtotal</span><span id="t-subtotal">$0</span></div>
-            <div class="suave-fila"><span>Descuento</span><span id="t-descuento">$0</span></div>
-            <div class="total"><span>Total a cobrar</span><span id="t-total">$0</span></div>
+            <div class="suave-fila" data-con-descuento hidden><span>Subtotal</span><span id="t-subtotal">$0</span></div>
+            <div class="suave-fila" data-con-descuento hidden><span>Descuento</span><span id="t-descuento">$0</span></div>
+            <div class="total"><span>Total</span><span id="t-total">$0</span></div>
           </div>
           <fieldset class="opciones"><legend>Método de pago</legend>${pastillas('metodo', [['EFECTIVO', 'Efectivo'], ['NEQUI', 'Nequi'], ['TRANSFERENCIA', 'Transferencia']], 'EFECTIVO')}</fieldset>
-          <fieldset class="opciones"><legend>Condición</legend>${pastillas('condicion', [['COMPLETO', 'Pago completo'], ['PARCIAL', 'Pago parcial'], ['CREDITO', 'A crédito']], 'COMPLETO')}</fieldset>
+          <fieldset class="opciones"><legend>Condición de pago</legend>${pastillas('condicion', [['COMPLETO', 'Completo'], ['PARCIAL', 'Parcial'], ['CREDITO', 'A crédito']], 'COMPLETO')}</fieldset>
           <div class="campos" id="campos-credito" hidden>
-            <label id="campo-pagado">Valor pagado ahora <input type="number" id="pagado" min="0"></label>
+            <label id="campo-pagado">¿Cuánto paga hoy? <input type="number" id="pagado" min="0" inputmode="numeric"></label>
             <label>Vence <input type="date" id="vence"></label>
+            <div class="aviso-caja ancho" id="queda-debiendo"></div>
           </div>
-          <label>Notas (opcional) <input id="notas"></label>
-          <button type="button" class="primario ancho-total" id="confirmar-venta" style="min-height:52px">Confirmar venta</button>
+          <div class="fila" id="descuento-global" hidden>
+            <label style="flex:1">Descuento a toda la venta <span class="fila" style="flex-wrap:nowrap"><select id="desc-tipo" style="width:80px" aria-label="Tipo de descuento"><option value="PORCENTAJE">%</option><option value="VALOR">$</option></select>
+              <input type="number" id="desc-valor" min="0" value="0" inputmode="numeric"></span></label>
+          </div>
+          <label id="campo-notas" hidden>Notas <input id="notas"></label>
+          <div class="fila" style="justify-content:center"><button type="button" class="enlace-boton" id="mostrar-descuento">Descuento</button><button type="button" class="enlace-boton" id="mostrar-notas">Añadir nota</button></div>
+          <div class="cobrar"><button type="button" class="primario ancho-total" id="confirmar-venta">Cobrar</button></div>
         </section>
       </aside>
-    </div>`;
+    </div>
+    <div class="barra-cobro" id="barra-cobro" hidden><span id="cobro-texto"></span><button type="button" class="primario" id="ir-cobrar">Ir a cobrar</button></div>`;
+  $('#ir-cobrar').addEventListener('click', () => $('#venta-actual').scrollIntoView({ behavior: 'smooth' }));
+  // En el celular la venta queda debajo de la lista: esta barra muestra el total mientras se agregan productos.
+  let viendoVenta = false;
+  const barraCobro = () => { if ($('#barra-cobro')) $('#barra-cobro').hidden = !carrito.length || viendoVenta; };
+  new IntersectionObserver(([x]) => { viendoVenta = x.isIntersecting; barraCobro(); }, { rootMargin: '0px 0px -30% 0px' }).observe($('#venta-actual'));
 
   const descuentoDe = (tipo, valor, base) => !tipo || !valor ? 0 : Math.min(base, tipo === 'PORCENTAJE' ? Math.round(base * valor / 100) : valor);
   const condicion = () => $('[name=condicion]:checked').value;
@@ -1604,12 +1868,20 @@ async function nuevaVenta() {
     const total = subtotal - desc;
     $('#t-subtotal').textContent = cop(subtotal);
     $('#t-descuento').textContent = desc ? '−' + cop(desc) : '$0';
+    $$('[data-con-descuento]').forEach((x) => { x.hidden = !desc; });
     $('#t-total').textContent = cop(total);
+    const unidades = carrito.reduce((s, l) => s + l.cantidad, 0);
+    $('#cobro-texto').innerHTML = `${unidades} producto${unidades === 1 ? '' : 's'}<strong>${cop(total)}</strong>`;
+    $('#cuantas-unidades').textContent = unidades ? `${unidades} producto${unidades === 1 ? '' : 's'}` : '';
+    barraCobro();
 
     const cond = condicion();
     $('#campos-credito').hidden = cond === 'COMPLETO';
     $('#campo-pagado').hidden = cond !== 'PARCIAL';
     const pagado = cond === 'COMPLETO' ? total : cond === 'CREDITO' ? 0 : Math.min(total, Number($('#pagado').value || 0));
+    $('#queda-debiendo').textContent = `Queda debiendo ${cop(total - pagado)}`;
+    $('#confirmar-venta').textContent = cond === 'CREDITO' ? 'Registrar a crédito' : pagado ? 'Cobrar ' + cop(pagado) : 'Cobrar';
+    $('#confirmar-venta').disabled = !carrito.length;
 
     const cliente = clienteElegido();
     const texto = $('#cliente').value.trim();
@@ -1626,18 +1898,23 @@ async function nuevaVenta() {
   };
 
   const dibujarProductos = () => {
-    const texto = normalizar($('#buscar-prod').value);
-    const lista = productosLista.filter((p) => !texto || normalizar(`${p.nombre} ${p.codigo} ${p.marca} ${p.categoriaNombre || ''}`).includes(texto)).slice(0, 80);
+    const texto = normalizar($('#buscar-prod').value).trim();
+    // Sin buscar solo se ofrece lo que hay; al buscar tambien salen los agotados, al final.
+    const todos = productosLista.filter((p) => (!marca || normalizar(p.marca).trim() === marca)
+      && (texto ? normalizar(`${p.nombre} ${p.codigo} ${p.codigoRevista || ''} ${p.marca} ${p.categoriaNombre || ''}`).includes(texto) : p.disponible > 0))
+      .sort((x, y) => (y.disponible > 0) - (x.disponible > 0));
+    const lista = todos.slice(0, 80);
+    $('#cuantos-productos').textContent = todos.length > lista.length ? `Se muestran ${lista.length} de ${todos.length}. Busca por nombre o código para ver los demás.` : '';
     $('#lista-productos').innerHTML = lista.map((p) => {
       const enCarrito = carrito.find((l) => l.productoId === p.id)?.cantidad || 0;
       const quedan = p.disponible - enCarrito;
-      return `<li>
-        <img class="miniatura" src="${fotoProducto(p)}" alt="">
-        <div class="texto"><strong>${esc(p.nombre)}${p.combo ? ' <span class="etiqueta numero">Set</span>' : ''}</strong><span>${esc(p.codigo)} · ${esc(p.marca)} · ${p.disponible ? p.disponible + (p.combo ? ' sets disponibles' : ' disponibles') : 'sin existencias'}</span></div>
-        ${p.disponible ? `<span class="precio">${p.ofertaActiva ? '<span class="etiqueta numero">Oferta</span> ' : ''}${cop(p.precioActual)}</span>` : '<span class="etiqueta agotado">Agotado</span>'}
-        <button type="button" class="contorno pequeno" data-agregar="${p.id}" ${quedan > 0 ? '' : 'disabled'}>Agregar</button>
+      return `<li class="${enCarrito ? 'en-venta' : ''}">
+        <img class="miniatura" src="${fotoProducto(p)}" alt="" loading="lazy">
+        <div class="texto"><strong>${esc(p.nombre)}</strong><span>${esc(p.codigo)} · ${esc(p.marca)}${p.combo ? ' · Set' : ''}<br>${p.disponible ? p.disponible + (p.disponible === 1 ? ' disponible' : ' disponibles') : 'Sin existencias'}</span></div>
+        ${p.disponible ? `<span class="precio">${cop(p.precioActual)}${p.ofertaActiva ? ' <span class="etiqueta numero">Oferta</span>' : ''}</span>` : '<span class="etiqueta agotado">Agotado</span>'}
+        <button type="button" data-agregar="${p.id}" aria-label="Agregar ${esc(p.nombre)}" ${quedan > 0 ? '' : 'disabled'}>${!enCarrito ? 'Agregar' : quedan > 0 ? 'Agregar otro' : 'Agregado'}</button>
       </li>`;
-    }).join('') || '<li class="vacio">No se encontraron productos.</li>';
+    }).join('') || '<li class="vacio">Ningún producto coincide. Prueba con otra marca o con el código.</li>';
   };
 
   const dibujarCarrito = () => {
@@ -1648,7 +1925,7 @@ async function nuevaVenta() {
         <div class="arriba"><span>${esc(l.nombre)}</span><span>${cop(l.total)}</span></div>
         <div class="abajo">
           <span class="stepper"><button type="button" data-menos aria-label="Quitar una unidad">−</button><output>${l.cantidad}</output><button type="button" class="mas" data-mas aria-label="Agregar una unidad">+</button></span>
-          <button type="button" class="pequeno" data-ajustar>${ajustado ? 'Precio ajustado' : 'Ajustar precio'}</button>
+          <button type="button" class="enlace-boton" data-ajustar>${ajustado ? 'Precio ajustado' : 'Ajustar precio'}</button>
           <span class="detalle">${ajustado ? `${cop(l.precio)} c/u · lista ${cop(l.precioLista)}` : cop(l.precio) + ' c/u'}</span>
         </div>
         <div class="ajuste-precio">
@@ -1658,7 +1935,7 @@ async function nuevaVenta() {
           <button type="button" class="pequeno peligro" data-quitar style="align-self:flex-end">Quitar</button>
         </div>
       </li>`;
-    }).join('') || '<li class="vacio" style="border:0">Agrega productos desde la lista.</li>';
+    }).join('') || '<li class="vacio" style="border:0">Agrega productos de la lista para empezar.</li>';
     dibujarProductos();
   };
 
@@ -1713,6 +1990,12 @@ async function nuevaVenta() {
   });
   let espera;
   $('#buscar-prod').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(dibujarProductos, 120); });
+  $$('[data-marca]').forEach((b) => b.addEventListener('click', () => {
+    marca = b.dataset.marca;
+    $$('[data-marca]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    dibujarProductos();
+  }));
+  $('#mostrar-notas').addEventListener('click', () => { $('#campo-notas').hidden = !$('#campo-notas').hidden; $('#notas').focus(); });
   $('#mostrar-descuento').addEventListener('click', () => { $('#descuento-global').hidden = !$('#descuento-global').hidden; calcular(); });
   ['#desc-tipo', '#desc-valor', '#cliente', '#pagado'].forEach((s) => $(s).addEventListener('input', calcular));
   $$('[name=condicion]').forEach((r) => r.addEventListener('change', calcular));
@@ -1752,7 +2035,7 @@ async function nuevaVenta() {
   };
   $('#confirmar-venta').addEventListener('click', () => enviar(false));
   dibujarCarrito();
-  $('#buscar-prod').focus();
+  if (matchMedia('(min-width: 901px)').matches) $('#buscar-prod').focus(); // en el celular taparia la lista con el teclado
 }
 
 async function verVenta(id, recargar) {
@@ -1810,32 +2093,81 @@ async function verVenta(id, recargar) {
 // CLIENTES
 // =====================================================================
 
+const iniciales = (nombre) => nombre.trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+let clienteElegido = null;
+
 async function clientes() {
+  let soloDeuda = tomarFiltro() === 'deuda';
   vista().innerHTML = `
     <header class="cabecera">
-      <div><h1>Clientes</h1><p class="sub">Historial de compras, saldos y abonos</p></div>
+      <div><h1>Clientes</h1><p class="sub" id="sub-clientes">Historial de compras, saldos y abonos</p></div>
       <div class="acciones"><button class="primario" id="btn-cliente">${icono('mas', 18)}Nuevo cliente</button></div>
     </header>
-    <div class="barra">
-      <label style="flex:1 1 280px;max-width:420px">Buscar <input type="search" id="buscar" placeholder="Nombre, teléfono o documento"></label>
-      <label class="check" style="min-height:46px"><input type="checkbox" id="con-saldo"> Solo con deuda</label>
+    <div class="barra" style="align-items:center">
+      <div class="buscador">${icono('buscar')}<input type="search" id="buscar" placeholder="Nombre, teléfono o documento" aria-label="Buscar por nombre, teléfono o documento"></div>
+      <div class="chips" role="group" aria-label="Qué clientes ver"><button type="button" class="chip" data-deuda="">Todos <span></span></button><button type="button" class="chip" data-deuda="1">Con deuda <span></span></button></div>
     </div>
-    <div id="lista"></div>`;
+    <div class="con-ficha"><div id="lista"></div><aside class="ficha" id="ficha" aria-label="Detalle del cliente"></aside></div>`;
+
+  /** Saldo, abono y mensaje de cobro, al lado de la lista (pantallas anchas). */
+  const ficha = (c) => {
+    const f = $('#ficha');
+    f.innerHTML = `<div class="cuerpo">
+      <div class="producto-celda"><span class="inicial-cliente" aria-hidden="true">${esc(iniciales(c.nombre))}</span><div style="flex:1;min-width:0"><h2>${esc(c.nombre)}</h2><span>${esc([c.telefono, c.documento].filter(Boolean).join(' · ') || 'Sin teléfono')}</span></div>
+        <button type="button" class="icono" data-editar aria-label="Editar a ${esc(c.nombre)}">${icono('editar', 18)}</button></div>
+      <div class="destacada" style="padding:18px"><span class="rotulo" style="font-size:14px">Saldo pendiente</span><div class="cifra-grande" style="font-size:36px">${cop(c.saldo)}</div>
+        <span class="rotulo" style="font-size:14px;font-weight:400">${c.ultimaCompra ? 'Última compra el ' + fecha(c.ultimaCompra) : 'Aún no ha comprado'}</span></div>
+      ${c.saldo ? `<div><h3 style="margin:0">Registrar abono</h3>${formularioAbono()}<small class="suave">Se aplica a las deudas más antiguas primero.</small></div>` : ''}
+      ${c.saldo && c.telefono ? `<div style="display:flex;flex-direction:column;gap:10px"><h3 style="margin:0">Mensaje de cobro</h3><p class="mensaje-cobro">${esc(textoCobro(c))}</p>
+        <a class="boton tenue" target="_blank" rel="noopener" href="${enlaceCobro(c)}">${icono('whatsapp', 18)}Enviar por WhatsApp</a></div>` : ''}
+      <button type="button" data-historial>Ver historial de compras</button></div>`;
+    f.scrollTop = 0;
+    $('[data-editar]', f).addEventListener('click', () => formularioCliente(c, cargar));
+    $('[data-historial]', f).addEventListener('click', () => intentar(() => verCliente(c.id, cargar)));
+    $('#form-abono', f)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const datos = leerFormulario(e.target);
+      intentar(async () => {
+        const r = await api(`/api/clientes/${c.id}/abonos`, { metodo: 'POST', datos });
+        avisar(`Abono ${r.numero} de ${cop(datos.valor)} registrado a ${c.nombre}`);
+        await cargar();
+      });
+    });
+  };
+  let turno = 0;
   const cargar = () => intentar(async () => {
-    let lista = await api('/api/clientes?q=' + encodeURIComponent($('#buscar').value));
-    if ($('#con-saldo').checked) lista = lista.filter((c) => c.saldo > 0);
-    $('#lista').innerHTML = lista.length ? `<div class="tabla-contenedor"><table>
-      <thead><tr><th>Nombre</th><th>Teléfono</th><th>Documento</th><th class="num">Saldo</th><th>Última compra</th><th></th></tr></thead>
-      <tbody>${lista.map((c) => `<tr><td><strong>${esc(c.nombre)}</strong></td><td>${esc(c.telefono || '')}</td><td>${esc(c.documento || '')}</td>
-        <td class="num">${c.saldo ? `<span class="etiqueta bajo">${cop(c.saldo)}</span>` : '—'}</td><td>${fecha(c.ultimaCompra) || '—'}</td>
-        <td class="fila"><button class="pequeno" data-ver="${c.id}">Ver</button> <button class="pequeno" data-editar="${c.id}">Editar</button></td></tr>`).join('')}</tbody></table></div>`
+    const mio = ++turno;
+    const todos = (await api('/api/clientes?q=' + encodeURIComponent($('#buscar').value))).sort((x, y) => y.saldo - x.saldo || x.nombre.localeCompare(y.nombre, 'es'));
+    if (mio !== turno || !$('#sub-clientes')) return;
+    const deben = todos.filter((c) => c.saldo > 0);
+    const lista = soloDeuda ? deben : todos;
+    $('#sub-clientes').innerHTML = `${deben.length} de ${todos.length} con saldo pendiente · por cobrar <strong>${cop(deben.reduce((s, c) => s + c.saldo, 0))}</strong>`;
+    $$('[data-deuda]').forEach((b) => { b.setAttribute('aria-pressed', String(!!b.dataset.deuda === soloDeuda)); b.lastElementChild.textContent = b.dataset.deuda ? deben.length : todos.length; });
+    $('#lista').innerHTML = lista.length ? `<div class="tabla-contenedor compacta"><table>
+      <thead><tr><th>Cliente</th><th class="num">Debe</th><th>Última compra</th><th class="num">Acción</th></tr></thead>
+      <tbody>${lista.map((c) => `<tr class="seleccionable" data-id="${c.id}" tabindex="0"><td><div class="producto-celda"><span class="inicial-cliente" aria-hidden="true">${esc(iniciales(c.nombre))}</span><div><strong>${esc(c.nombre)}</strong><span>${esc(c.telefono || 'Sin teléfono')}</span></div></div></td>
+        <td class="num"><strong>${c.saldo ? cop(c.saldo) : '—'}</strong></td><td class="oculta suave">${fecha(c.ultimaCompra) || '—'}</td>
+        <td class="num">${botonCobro(c) || (c.telefono ? '' : `<button type="button" class="pequeno" data-telefono="${c.id}">Añadir tel.</button>`)}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="tarjeta vacio">No hay clientes.</div>';
-    $$('[data-ver]').forEach((b) => b.addEventListener('click', () => intentar(() => verCliente(b.dataset.ver, cargar))));
-    $$('[data-editar]').forEach((b) => b.addEventListener('click', () => formularioCliente(lista.find((c) => c.id === Number(b.dataset.editar)), cargar)));
+    const buscarCliente = (id) => lista.find((c) => c.id === Number(id));
+    const abrir = (id) => {
+      clienteElegido = Number(id);
+      $$('#lista tr[data-id]').forEach((f) => f.classList.toggle('elegida', Number(f.dataset.id) === clienteElegido));
+      if (hayFicha()) ficha(buscarCliente(id)); else intentar(() => verCliente(id, cargar));
+    };
+    $$('#lista tr[data-id]').forEach((fila) => {
+      fila.addEventListener('click', (e) => { if (!e.target.closest('a, button')) abrir(fila.dataset.id); });
+      fila.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === fila) abrir(fila.dataset.id); });
+    });
+    $$('[data-telefono]').forEach((b) => b.addEventListener('click', () => formularioCliente(buscarCliente(b.dataset.telefono), cargar)));
+    if (hayFicha()) {
+      if (lista.length) abrir(buscarCliente(clienteElegido) ? clienteElegido : lista[0].id);
+      else $('#ficha').innerHTML = '<p class="vacio">Sin cliente elegido.</p>';
+    }
   });
   let espera;
   $('#buscar').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(cargar, 250); });
-  $('#con-saldo').addEventListener('change', cargar);
+  $$('[data-deuda]').forEach((b) => b.addEventListener('click', () => { soloDeuda = !!b.dataset.deuda; cargar(); }));
   $('#btn-cliente').addEventListener('click', () => formularioCliente(null, cargar));
   await cargar();
 }
@@ -1878,7 +2210,7 @@ async function verCliente(id, recargar) {
     </tbody></table></div>
     <h3 style="margin-top:1em">Pagos y abonos</h3>
     ${tablaPagos(d.pagos)}
-    <div class="modal-pie">${c.telefono ? `<a class="boton" target="_blank" rel="noopener" href="https://wa.me/${telWa(c.telefono)}">WhatsApp</a>` : ''}<button class="primario" data-cerrar>Cerrar</button></div>`, { grande: true });
+    <div class="modal-pie">${c.telefono ? `<a class="boton" target="_blank" rel="noopener" href="${c.saldo ? enlaceCobro(c) : 'https://wa.me/' + telWa(c.telefono)}">${c.saldo ? 'Cobrar por WhatsApp' : 'WhatsApp'}</a>` : ''}<button class="primario" data-cerrar>Cerrar</button></div>`, { grande: true });
   $('#form-abono', m)?.addEventListener('submit', (e) => {
     e.preventDefault();
     intentar(async () => {
@@ -1967,17 +2299,18 @@ const metodoTexto = (m) => METODOS[m] || '—';
 async function gastos() {
   let mes = hoyISO().slice(0, 7);
   try { mes = sessionStorage.getItem('gastos-mes') || mes; } catch { /* sin almacenamiento */ }
+  let filtro = 'todos';
 
   vista().innerHTML = `
     <header class="cabecera">
-      <div><h1>Gastos y retiros</h1><p class="sub">Gastos del negocio, retiros y pagos que se repiten</p></div>
+      <div><h1>Gastos y retiros</h1><p class="sub">Lo que sale del negocio cada mes</p></div>
       <div class="acciones">
-        <button type="button" id="btn-retiro">${icono('mas', 18)}Retiro</button>
-        <button type="button" class="primario" id="btn-gasto">${icono('mas', 18)}Gasto</button>
+        <button type="button" id="btn-retiro">${icono('salir', 18)}Registrar retiro</button>
+        <button type="button" class="primario" id="btn-gasto">${icono('mas', 18)}Registrar gasto</button>
       </div>
     </header>
-    <div class="barra"><label>Mes <input type="month" id="gastos-mes" value="${mes}"></label></div>
-    <div id="gastos-contenido" style="display:flex;flex-direction:column;gap:20px"><p class="suave">Cargando…</p></div>`;
+    <div class="mes-gastos"><button type="button" class="icono" data-mes="-1" aria-label="Mes anterior">${icono('izquierda')}</button><input type="month" id="gastos-mes" value="${mes}" aria-label="Mes"><button type="button" class="icono" data-mes="1" aria-label="Mes siguiente">${icono('derecha')}</button></div>
+    <div id="gastos-contenido" class="pila"><p class="suave">Cargando…</p></div>`;
 
   const cargar = () => intentar(async () => {
     mes = $('#gastos-mes').value || hoyISO().slice(0, 7);
@@ -1986,77 +2319,80 @@ async function gastos() {
     const desde = `${mes}-01`;
     const hasta = isoLocal(new Date(a, m, 0)); // ultimo dia del mes
     const generacion = generacionVista;
-    const d = await api(`/api/gastos?desde=${desde}&hasta=${hasta}`);
-    if (generacion !== generacionVista) return;
-    const nombreMes = fechaLocal(desde).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
-    const acciones = (tipo, id) => `<td class="fila"><button class="pequeno" data-editar-${tipo}="${id}">Editar</button> <button class="pequeno peligro" data-borrar-${tipo}="${id}">Eliminar</button></td>`;
+    const pedido = mes;
+    const [d, reporte] = await Promise.all([api(`/api/gastos?desde=${desde}&hasta=${hasta}`), api('/api/reportes?' + paramsReporte({ desde, hasta, agrupar: 'MES' }))]);
+    if (generacion !== generacionVista || pedido !== mes) return;
+    const nombreMes = fechaLocal(desde).toLocaleDateString('es-CO', { month: 'long' });
+    const acciones = (tipo, id) => `<button class="pequeno" data-editar-${tipo}="${id}">Editar</button> <button class="pequeno peligro" data-borrar-${tipo}="${id}">Eliminar</button>`;
+    const dia = (iso) => fecha(iso + 'T00:00');
+    const filas = [
+      ...d.pendientes.map((g) => ({ tipo: 'pendiente', orden: '9' + g.fecha, titulo: g.concepto, detalle: 'Por pagar' + (g.recurrenteId ? ' · se repite' : ''), estado: etiquetaVencimiento(g.fecha, g.valor), valor: g.valor,
+        acciones: `<button class="pequeno primario" data-pagar="${g.id}">Pagar</button> ${acciones('gasto', g.id)}` })),
+      ...d.gastos.map((g) => ({ tipo: 'gasto', orden: g.fechaPago, titulo: g.concepto, detalle: 'Gasto · ' + metodoTexto(g.metodo), estado: dia(g.fechaPago), valor: g.valor, acciones: acciones('gasto', g.id) })),
+      ...d.retiros.map((r) => ({ tipo: 'retiro', orden: r.fecha, titulo: r.motivo, detalle: 'Retiro · ' + metodoTexto(r.metodo), estado: dia(r.fecha), valor: r.valor, acciones: acciones('retiro', r.id) })),
+    ].sort((x, y) => y.orden.localeCompare(x.orden));
+    const ideas = [['Arriendo', 'tienda'], ['Internet', 'repetir'], ['Plan del celular', 'telefono']].filter(([x]) => !d.recurrentes.some((r) => normalizar(r.concepto).includes(normalizar(x))));
 
     $('#gastos-contenido').innerHTML = `
-      <section class="indicadores" aria-label="Resumen del mes">
-        <div class="indicador rosa"><span class="titulo">Gastos pagados en ${nombreMes}</span><span class="valor">${cop(d.totalGastos)}</span><span class="detalle">${d.gastos.length} gasto(s)</span></div>
-        <div class="indicador"><span class="titulo">Retiros en ${nombreMes}</span><span class="valor">${cop(d.totalRetiros)}</span><span class="detalle">Plata sacada para uso personal (no es gasto)</span></div>
-        <div class="indicador ${d.pendientes.length ? 'amarillo' : ''}"><span class="titulo">Pendientes por pagar</span><span class="valor">${cop(d.totalPendiente)}</span><span class="detalle">${d.pendientes.length} gasto(s), de cualquier mes</span></div>
+      <section class="destacada resumen-gastos" aria-label="Resumen del mes">
+        <div><h2 class="rotulo">Utilidad después de gastos</h2><div class="cifra-grande" style="font-size:44px">${cop(reporte.resumen.utilidadNeta)}</div></div>
+        <span class="rotulo-cifra">Gastos pagados<strong class="cifra-media">${cop(d.totalGastos)}</strong></span>
+        <span class="rotulo-cifra">Retiros<strong class="cifra-media">${cop(d.totalRetiros)}</strong></span>
+        <span class="rotulo-cifra">Por pagar<strong class="cifra-media">${cop(d.totalPendiente)}</strong></span>
       </section>
-      ${d.pendientes.length ? `<section class="tarjeta">
-        <h2>Pendientes de pago</h2>
-        <div class="tabla-contenedor"><table>
-          <thead><tr><th>Concepto</th><th>Vence</th><th class="num">Valor</th><th></th></tr></thead>
-          <tbody>${d.pendientes.map((g) => `<tr><td><strong>${esc(g.concepto)}</strong>${g.recurrenteId ? ' <span class="etiqueta neutra">Se repite</span>' : ''}</td>
-            <td>${etiquetaVencimiento(g.fecha, g.valor)}</td><td class="num">${cop(g.valor)}</td>
-            <td class="fila"><button class="pequeno primario" data-pagar="${g.id}">Pagar</button> <button class="pequeno" data-editar-gasto="${g.id}">Editar</button> <button class="pequeno peligro" data-borrar-gasto="${g.id}">Eliminar</button></td></tr>`).join('')}</tbody>
-        </table></div>
-      </section>` : ''}
-      <section class="tarjeta">
-        <h2>Gastos pagados en ${nombreMes}</h2>
-        ${d.gastos.length ? `<div class="tabla-contenedor"><table>
-          <thead><tr><th>Fecha de pago</th><th>Concepto</th><th>Método</th><th class="num">Valor</th><th></th></tr></thead>
-          <tbody>${d.gastos.map((g) => `<tr><td>${fecha(g.fechaPago + 'T00:00')}</td><td><strong>${esc(g.concepto)}</strong></td><td>${metodoTexto(g.metodo)}</td>
-            <td class="num">${cop(g.valor)}</td>${acciones('gasto', g.id)}</tr>`).join('')}</tbody>
-        </table></div>` : '<p class="suave">No hay gastos pagados en este mes.</p>'}
-      </section>
-      <section class="tarjeta">
-        <h2>Retiros en ${nombreMes}</h2>
-        ${d.retiros.length ? `<div class="tabla-contenedor"><table>
-          <thead><tr><th>Fecha</th><th>Motivo</th><th>Método</th><th class="num">Valor</th><th></th></tr></thead>
-          <tbody>${d.retiros.map((r) => `<tr><td>${fecha(r.fecha + 'T00:00')}</td><td><strong>${esc(r.motivo)}</strong></td><td>${metodoTexto(r.metodo)}</td>
-            <td class="num">${cop(r.valor)}</td>${acciones('retiro', r.id)}</tr>`).join('')}</tbody>
-        </table></div>` : '<p class="suave">No hay retiros en este mes.</p>'}
-      </section>
-      <section class="tarjeta">
-        <div class="encabezado-seccion" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-          <h2 style="margin:0">Gastos que se repiten</h2>
-          <button type="button" class="pequeno" id="btn-recurrente">${icono('mas', 16)}Gasto que se repite</button>
-        </div>
-        <p class="suave" style="margin-top:0;font-size:13px">Arriendo, internet, plan del celular… Tres días antes de cada fecha aparece como pendiente y como alerta en el panel.</p>
-        ${d.recurrentes.length ? `<div class="tabla-contenedor"><table>
-          <thead><tr><th>Concepto</th><th>Frecuencia</th><th class="num">Valor</th><th>Próxima fecha</th><th>Estado</th><th></th></tr></thead>
-          <tbody>${d.recurrentes.map((r) => `<tr class="${r.activo ? '' : 'inactivo'}"><td><strong>${esc(r.concepto)}</strong></td><td>${FRECUENCIAS[r.frecuencia]}</td>
-            <td class="num">${cop(r.valor)}</td><td>${r.activo ? fecha(r.proximaFecha + 'T00:00') : '—'}</td>
-            <td>${r.activo ? '<span class="etiqueta ok">Activo</span>' : '<span class="etiqueta neutra">Pausado</span>'}</td>${acciones('recurrente', r.id)}</tr>`).join('')}</tbody>
-        </table></div>` : '<p class="suave">Todavía no hay gastos que se repitan.</p>'}
-      </section>`;
+      <div class="filas">
+        <section class="tarjeta grande">
+          <h2>Movimientos de ${nombreMes}</h2>
+          <div class="chips" role="group" aria-label="Qué movimientos ver" style="margin-bottom:12px">${[['todos', 'Todos'], ['gasto', 'Gastos'], ['retiro', 'Retiros'], ['pendiente', 'Por pagar']].map(([v, t]) => `<button type="button" class="chip" data-movimiento="${v}">${t}</button>`).join('')}</div>
+          <div id="movimientos-mes"></div>
+        </section>
+        <section class="tarjeta chica">
+          <h2>Gastos que se repiten</h2>
+          <p class="suave" style="margin:-4px 0 12px">Te avisamos tres días antes de cada fecha.${d.recurrentes.length ? '' : ' Empieza con uno de estos:'}</p>
+          ${d.recurrentes.map((r) => `<div class="renglones" style="border-top:1px solid var(--linea);padding:10px 0"><div><span style="color:var(--texto);font-weight:600">${esc(r.concepto)}</span><span>${cop(r.valor)}</span></div>
+            <small class="suave">${FRECUENCIAS[r.frecuencia]} · ${r.activo ? 'próximo ' + dia(r.proximaFecha) : 'pausado'}</small><div style="justify-content:flex-start">${acciones('recurrente', r.id)}</div></div>`).join('')}
+          <div class="lista-acciones">${ideas.map(([x, ic]) => `<button type="button" data-idea="${x}">${icono(ic)}${x}${icono('mas', 18).replace('icono-svg', 'icono-svg fin')}</button>`).join('')}
+            <button type="button" data-idea="">${icono('mas')}Otro gasto fijo</button></div>
+        </section>
+      </div>`;
 
     const todosGastos = [...d.pendientes, ...d.gastos];
-    $$('[data-pagar]').forEach((b) => b.addEventListener('click', () => pagarGasto(todosGastos.find((g) => g.id === Number(b.dataset.pagar)), cargar)));
-    $$('[data-editar-gasto]').forEach((b) => b.addEventListener('click', () => formularioGasto(todosGastos.find((g) => g.id === Number(b.dataset.editarGasto)), cargar)));
-    $$('[data-borrar-gasto]').forEach((b) => b.addEventListener('click', () => {
-      const g = todosGastos.find((x) => x.id === Number(b.dataset.borrarGasto));
-      if (confirm(`¿Eliminar el gasto «${g.concepto}» por ${cop(g.valor)}?`)) borrar('/api/gastos/' + g.id, 'Gasto eliminado', cargar);
-    }));
-    $$('[data-editar-retiro]').forEach((b) => b.addEventListener('click', () => formularioRetiro(d.retiros.find((r) => r.id === Number(b.dataset.editarRetiro)), cargar)));
-    $$('[data-borrar-retiro]').forEach((b) => b.addEventListener('click', () => {
-      const r = d.retiros.find((x) => x.id === Number(b.dataset.borrarRetiro));
-      if (confirm(`¿Eliminar el retiro «${r.motivo}» por ${cop(r.valor)}?`)) borrar('/api/retiros/' + r.id, 'Retiro eliminado', cargar);
-    }));
+    const dibujarFilas = () => {
+      $$('[data-movimiento]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.movimiento === filtro)));
+      const lista = filas.filter((f) => filtro === 'todos' || f.tipo === filtro);
+      $('#movimientos-mes').innerHTML = lista.length ? `<div class="tabla-contenedor"><table><thead><tr><th>Concepto</th><th>Fecha</th><th class="num">Valor</th><th></th></tr></thead>
+        <tbody>${lista.map((f) => `<tr><td><strong>${esc(f.titulo)}</strong><br><span class="suave">${f.detalle}</span></td><td>${f.estado}</td><td class="num"><strong>${cop(f.valor)}</strong></td><td class="fila fin">${f.acciones}</td></tr>`).join('')}</tbody></table></div>`
+        : filas.length ? '<p class="vacio">No hay movimientos de este tipo.</p>'
+          : `<div class="sin-datos"><span class="redondo">${icono('cartera')}</span><h3>Aún no hay movimientos en ${nombreMes}</h3><p class="suave">Si pagaste arriendo, transporte o publicidad, regístralo para que la utilidad sea la real.</p><button type="button" class="tenue" id="primer-gasto">Registrar el primer gasto</button></div>`;
+      $('#primer-gasto')?.addEventListener('click', () => formularioGasto(null, cargar));
+      $$('[data-pagar]').forEach((b) => b.addEventListener('click', () => pagarGasto(todosGastos.find((g) => g.id === Number(b.dataset.pagar)), cargar)));
+      $$('[data-editar-gasto]').forEach((b) => b.addEventListener('click', () => formularioGasto(todosGastos.find((g) => g.id === Number(b.dataset.editarGasto)), cargar)));
+      $$('[data-borrar-gasto]').forEach((b) => b.addEventListener('click', () => {
+        const g = todosGastos.find((x) => x.id === Number(b.dataset.borrarGasto));
+        if (confirm(`¿Eliminar el gasto «${g.concepto}» por ${cop(g.valor)}?`)) borrar('/api/gastos/' + g.id, 'Gasto eliminado', cargar);
+      }));
+      $$('[data-editar-retiro]').forEach((b) => b.addEventListener('click', () => formularioRetiro(d.retiros.find((r) => r.id === Number(b.dataset.editarRetiro)), cargar)));
+      $$('[data-borrar-retiro]').forEach((b) => b.addEventListener('click', () => {
+        const r = d.retiros.find((x) => x.id === Number(b.dataset.borrarRetiro));
+        if (confirm(`¿Eliminar el retiro «${r.motivo}» por ${cop(r.valor)}?`)) borrar('/api/retiros/' + r.id, 'Retiro eliminado', cargar);
+      }));
+    };
+    $$('[data-movimiento]').forEach((b) => b.addEventListener('click', () => { filtro = b.dataset.movimiento; dibujarFilas(); }));
+    dibujarFilas();
     $$('[data-editar-recurrente]').forEach((b) => b.addEventListener('click', () => formularioRecurrente(d.recurrentes.find((r) => r.id === Number(b.dataset.editarRecurrente)), cargar)));
     $$('[data-borrar-recurrente]').forEach((b) => b.addEventListener('click', () => {
       const r = d.recurrentes.find((x) => x.id === Number(b.dataset.borrarRecurrente));
       if (confirm(`¿Dejar de repetir «${r.concepto}»? Los gastos que ya se crearon (pagados o pendientes) se conservan.`)) borrar('/api/gastos-recurrentes/' + r.id, 'Ya no se repite', cargar);
     }));
-    $('#btn-recurrente').addEventListener('click', () => formularioRecurrente(null, cargar));
+    $$('[data-idea]').forEach((b) => b.addEventListener('click', () => formularioRecurrente(null, cargar, b.dataset.idea)));
   });
 
   $('#gastos-mes').addEventListener('change', cargar);
+  $$('[data-mes]').forEach((b) => b.addEventListener('click', () => {
+    const [a, m] = mes.split('-').map(Number);
+    $('#gastos-mes').value = isoLocal(new Date(a, m - 1 + Number(b.dataset.mes), 1)).slice(0, 7);
+    cargar();
+  }));
   $('#btn-gasto').addEventListener('click', () => formularioGasto(null, cargar));
   $('#btn-retiro').addEventListener('click', () => formularioRetiro(null, cargar));
   await cargar();
@@ -2136,10 +2472,10 @@ function formularioRetiro(r, recargar) {
   guardarFormulario(m, 'form-retiro', r ? '/api/retiros/' + r.id : '/api/retiros', !!r, 'Retiro guardado', recargar);
 }
 
-function formularioRecurrente(r, recargar) {
+function formularioRecurrente(r, recargar, concepto = '') {
   const m = abrirModal(r ? 'Editar gasto que se repite' : 'Nuevo gasto que se repite', `
     <form id="form-recurrente" class="campos">
-      <label class="ancho">Concepto * <input name="concepto" required maxlength="200" value="${esc(r?.concepto)}" placeholder="Ej.: Arriendo del local, internet"></label>
+      <label class="ancho">Concepto * <input name="concepto" required maxlength="200" value="${esc(r?.concepto ?? concepto)}" placeholder="Ej.: Arriendo del local, internet"></label>
       <label>Valor (COP) * <input name="valor" type="number" min="1" step="1" required data-numero value="${r?.valor ?? ''}"></label>
       <label>Se repite <select name="frecuencia">${Object.entries(FRECUENCIAS).map(([v, t]) => `<option value="${v}" ${v === (r?.frecuencia || 'MENSUAL') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Próxima fecha de pago * <input name="proximaFecha" type="date" required min="${hoyISO()}" value="${r && r.proximaFecha >= hoyISO() ? r.proximaFecha : ''}"></label>
@@ -2215,10 +2551,10 @@ async function reportes() {
 
   vista().innerHTML = `
     <header class="cabecera">
-      <div><h1>Reportes</h1><p class="sub">Ventas, utilidad y compras · comparación y productos</p></div>
+      <div><h1>Reportes</h1><p class="sub">Cómo va el negocio y qué se vende más</p></div>
       <div class="acciones">
-        <button type="button" id="rep-excel">Excel</button>
-        <button type="button" id="rep-pdf">PDF</button>
+        <button type="button" id="rep-excel">${icono('archivo', 18)}Excel</button>
+        <button type="button" id="rep-pdf">${icono('archivo', 18)}PDF</button>
         <button type="button" id="rep-wa">${icono('whatsapp', 18)}WhatsApp</button>
       </div>
     </header>
@@ -2308,15 +2644,14 @@ function dibujarReporte(r, textoComparacion) {
   const a = r.resumen;
   const b = r.comparacion;
   const margen = a.ventas ? Math.round(a.utilidad * 100 / (a.ventas - a.domicilios || 1)) : 0;
-  /** menosEsMejor: en los gastos, subir es malo (rojo) y bajar es bueno (verde). */
-  const tarjeta = (titulo, actual, anterior, detalle, tono = '', menosEsMejor = false) => {
+  /** menosEsMejor: en los gastos, subir es malo (rojo) y bajar es bueno (verde). neutro: ni bueno ni malo. */
+  const cambio = (actual, anterior, modo = '') => {
     const v = variacion(actual, anterior);
-    const clase = menosEsMejor ? { sube: 'baja', baja: 'sube' }[v.clase] || '' : v.clase;
-    return `<div class="indicador ${tono}"><span class="titulo">${titulo}</span>
-      <span class="valor">${cop(actual)}</span>
-      <span class="detalle">${detalle}</span>
-      <span class="detalle comparacion ${clase}"><strong>${v.texto}</strong> frente a ${cop(anterior)}</span></div>`;
+    const clase = modo === 'neutro' ? '' : modo === 'menosEsMejor' ? { sube: 'baja', baja: 'sube' }[v.clase] || '' : v.clase;
+    return `<span class="${clase}">${v.texto}</span>`;
   };
+  const filaComparar = (titulo, actual, anterior, modo) => `<tr><td><strong>${titulo}</strong></td><td class="num"><strong>${cop(actual)}</strong></td><td class="num suave oculta">${cop(anterior)}</td>
+    <td class="num">${cambio(actual, anterior, modo)}<span class="solo-movil suave">antes ${cop(anterior)}</span></td></tr>`;
   const maximo = Math.max(1, ...r.periodos.map((p) => p.ventas));
   const { vendidos, rentables, menos } = rankings(r.productos);
   const tablaRanking = (lista, columna) => lista.length ? `<div class="tabla-contenedor"><table>
@@ -2326,37 +2661,62 @@ function dibujarReporte(r, textoComparacion) {
         <td class="num ${columna === 'utilidad' ? 'destacado' : ''} ${p.utilidad < 0 ? 'peligro' : ''}">${cop(p.utilidad)}</td><td class="num">${p.margen} %</td></tr>`).join('')}</tbody></table></div>`
     : '<p class="suave">No hubo ventas en estas fechas.</p>';
 
+  // Debajo de las barras solo caben algunas etiquetas: una de cada tantas.
+  const cada = Math.max(1, Math.ceil(r.periodos.length / 7));
+  const pieBarra = (p) => r.agrupar === 'DIA' ? fechaLocal(p.desde).getDate() : r.agrupar === 'MES' ? fechaLocal(p.desde).toLocaleDateString('es-CO', { month: 'short' }).replace('.', '') : fechaTexto(p.desde, false);
+  const quedo = [['Ventas', a.ventas], ...(a.domicilios ? [['Domicilios cobrados', -a.domicilios]] : []), ['Costo de lo vendido', -(a.ventas - a.domicilios - a.utilidad)],
+    ['Gastos pagados', -a.gastos], ...(a.costosAdicionales ? [['Costos adicionales de compras', -a.costosAdicionales]] : [])];
+
   $('#rep-contenido').innerHTML = `
-    <p class="suave" style="margin:0">Del <strong>${rangoTexto(r.desde, r.hasta)}</strong> comparado con ${textoComparacion} (${rangoTexto(r.compDesde, r.compHasta)}).</p>
-    <section class="indicadores cinco" aria-label="Resumen del periodo">
-      ${tarjeta('Ventas', a.ventas, b.ventas, `${a.numeroVentas} venta(s) · ${a.unidades} unidad(es)`, 'rosa')}
-      ${tarjeta('Utilidad estimada', a.utilidad, b.utilidad, `Margen ${margen} % · costo PEPS`, 'amarillo')}
-      ${tarjeta('Gastos pagados', a.gastos, b.gastos, `${a.costosAdicionales ? 'Más ' + cop(a.costosAdicionales) + ' de costos adicionales de compras' : 'Arriendo, transporte, publicidad…'}`, '', true)}
-      ${tarjeta('Utilidad después de gastos', a.utilidadNeta, b.utilidadNeta, 'Utilidad − gastos − costos adicionales', a.utilidadNeta < 0 ? 'negativo' : '')}
-      ${tarjeta('Compras de mercancía', a.compras, b.compras, `${a.numeroCompras} compra(s)`)}
-    </section>
-    <p class="suave" style="margin:-8px 0 0;font-size:13px">Retiros del negocio: ${cop(a.retiros)} (aparte, no son gastos)${a.descuentos || a.domicilios ? ` · Descuentos dados: ${cop(a.descuentos)} · Domicilios cobrados: ${cop(a.domicilios)} (incluidos en ventas, no en la utilidad)` : ''}</p>
-    <section class="tarjeta">
-      <h2>${{ DIA: 'Día por día', SEMANA: 'Semana por semana', MES: 'Mes por mes' }[r.agrupar]}</h2>
+    <div class="filas">
+      <section class="tarjeta grande">
+        <div class="titulo-tarjeta" style="align-items:flex-start"><div><h2 class="suave" style="font:600 15px/1.4 var(--fuente)">Ventas · ${rangoTexto(r.desde, r.hasta)}</h2><div class="cifra-grande">${cop(a.ventas)}</div>
+          <div>${cambio(a.ventas, b.ventas)} <span class="suave">frente ${('a ' + textoComparacion).replace(/^a el /, 'al ')}</span></div></div>
+          <div class="lectura" aria-live="polite"><span class="suave" id="barra-dia"></span><strong class="cifra-media" id="barra-valor"></strong></div></div>
+        ${r.periodos.length > 1 ? `<div style="margin-top:18px"><div class="barras" id="barras">${r.periodos.map((p, i) => `<button type="button" data-barra="${i}" class="${p.ventas ? '' : 'vacia'}" aria-label="${esc(p.etiqueta)}: ${cop(p.ventas)}"><span style="height:${Math.max(0, p.ventas) * 100 / maximo}%"></span></button>`).join('')}</div>
+        <div class="barras-pie" aria-hidden="true">${r.periodos.map((p, i) => `<span>${i % cada === 0 ? pieBarra(p) : ''}</span>`).join('')}</div></div>` : ''}
+        <p class="suave" style="margin:14px 0 0">${a.numeroVentas} venta(s) · ${a.unidades} unidad(es)${a.descuentos ? ` · ${cop(a.descuentos)} en descuentos` : ''}</p>
+      </section>
+      <section class="destacada chica quedo">
+        <h2 class="rotulo">Lo que te quedó</h2><div class="cifra-grande">${cop(a.utilidadNeta)}</div>
+        <p>${a.ventas ? `De cada $100 vendidos, $${margen} son utilidad antes de gastos.` : 'No hubo ventas en estas fechas.'}</p>
+        <div class="renglones">${quedo.map(([x, v]) => `<div><span>${x}</span><span>${v ? cop(v) : '$0'}</span></div>`).join('')}<div class="final"><span>Utilidad después de gastos</span><span>${cop(a.utilidadNeta)}</span></div></div>
+        ${a.retiros ? `<p style="font-size:14px">Además hubo retiros por ${cop(a.retiros)} (no son gastos).</p>` : ''}
+      </section>
+    </div>
+    <div class="filas">
+      <section class="tarjeta mitad"><h2>Frente ${('a ' + textoComparacion).replace(/^a el /, 'al ')}</h2>
+        <p class="suave" style="margin:-6px 0 8px">${rangoTexto(r.compDesde, r.compHasta)}</p>
+        <div class="tabla-contenedor compacta" style="padding:0"><table><thead><tr><th>Concepto</th><th class="num">Ahora</th><th class="num">Antes</th><th class="num">Cambio</th></tr></thead><tbody>
+          ${filaComparar('Ventas', a.ventas, b.ventas)}${filaComparar('Utilidad estimada', a.utilidad, b.utilidad)}${filaComparar('Gastos pagados', a.gastos, b.gastos, 'menosEsMejor')}${filaComparar('Después de gastos', a.utilidadNeta, b.utilidadNeta)}${filaComparar('Compras', a.compras, b.compras, 'neutro')}</tbody></table></div>
+      </section>
+      <section class="tarjeta mitad"><h2>Productos</h2>
+        <fieldset class="opciones" style="margin-bottom:14px" aria-label="Orden de los productos">
+          ${pastillas('ranking', [['vendidos', 'Más vendidos'], ['rentables', 'Más rentables'], ['menos', 'Menos rentables']], 'vendidos')}</fieldset>
+        <div id="rep-ranking"></div>
+        <p class="suave" style="margin:12px 0 0;font-size:14px">${r.productos.length} producto(s) vendidos en estas fechas. La lista completa está en el Excel.</p>
+      </section>
+    </div>
+    <section class="tarjeta"><details class="numeros"><summary>${{ DIA: 'Ver los números día por día', SEMANA: 'Ver los números semana por semana', MES: 'Ver los números mes por mes' }[r.agrupar]}</summary>
       <div class="tabla-contenedor"><table class="tabla-periodos">
         <thead><tr><th>Periodo</th><th class="num">Ventas</th><th class="num">Utilidad</th><th class="num">N.º ventas</th><th class="num">Gastos</th><th class="num">Compras</th></tr></thead>
         <tbody>${r.periodos.map((p) => `<tr class="${p.numeroVentas || p.compras || p.gastos ? '' : 'inactivo'}">
-          <td>${esc(p.etiqueta)}<div class="barra-dato" aria-hidden="true"><div style="width:${Math.round(p.ventas * 100 / maximo)}%"></div></div></td>
+          <td>${esc(p.etiqueta)}</td>
           <td class="num">${cop(p.ventas)}</td><td class="num">${cop(p.utilidad)}</td><td class="num">${p.numeroVentas}</td><td class="num">${cop(p.gastos)}</td><td class="num">${cop(p.compras)}</td></tr>`).join('')}</tbody>
         <tfoot><tr><th>Total</th><th class="num">${cop(a.ventas)}</th><th class="num">${cop(a.utilidad)}</th><th class="num">${a.numeroVentas}</th><th class="num">${cop(a.gastos)}</th><th class="num">${cop(a.compras)}</th></tr></tfoot>
-      </table></div>
-    </section>
-    <section class="tarjeta">
-      <h2>Productos</h2>
-      <fieldset class="opciones parejo" style="margin-bottom:14px" aria-label="Ranking de productos">
-        ${pastillas('ranking', [['vendidos', 'Más vendidos'], ['rentables', 'Más rentables'], ['menos', 'Menos rentables']], 'vendidos')}</fieldset>
-      <div id="rep-ranking"></div>
-      <p class="suave" style="margin:12px 0 0;font-size:13px">${r.productos.length} producto(s) vendidos en estas fechas. La lista completa está en el Excel.</p>
-    </section>`;
+      </table></div></details></section>`;
   const tablas = { vendidos: tablaRanking(vendidos, 'unidades'), rentables: tablaRanking(rentables, 'utilidad'), menos: tablaRanking(menos, 'utilidad') };
   const mostrar = () => { $('#rep-ranking').innerHTML = tablas[$('input[name="ranking"]:checked').value]; };
   $$('input[name="ranking"]').forEach((radio) => radio.addEventListener('change', mostrar));
   mostrar();
+  // Al pasar por una barra (o tocarla) arriba se lee su valor. Empieza en la mas alta.
+  const elegirBarra = (i) => {
+    $$('[data-barra]').forEach((x) => x.classList.toggle('elegida', Number(x.dataset.barra) === i));
+    $('#barra-dia').textContent = r.periodos[i].etiqueta;
+    $('#barra-valor').textContent = cop(r.periodos[i].ventas);
+  };
+  $$('[data-barra]').forEach((x) => ['mouseenter', 'focus', 'click'].forEach((ev) => x.addEventListener(ev, () => elegirBarra(Number(x.dataset.barra)))));
+  if (r.periodos.length > 1) elegirBarra(r.periodos.findIndex((p) => p.ventas === Math.max(...r.periodos.map((q) => q.ventas))));
 }
 
 /** Resumen corto para enviar por WhatsApp (el usuario elige a quien). */
@@ -2391,25 +2751,31 @@ async function configuracion() {
   const check = (nombre, texto) => `<label class="check"><input type="checkbox" name="${nombre}" ${c[nombre] ? 'checked' : ''}> ${texto}</label>`;
   const campo = (nombre, texto, tipo = 'text', extra = '') => `<label>${texto} <input name="${nombre}" type="${tipo}" value="${esc(c[nombre] ?? '')}" ${extra}></label>`;
   vista().innerHTML = `
-    <header class="cabecera"><div><h1>Configuración</h1><p class="sub">Datos del negocio, catálogo, metas y recibos</p></div></header>
-    <form id="form-config" style="display:flex;flex-direction:column;gap:20px">
-      <section class="tarjeta"><h2>Datos del negocio</h2><div class="campos">
+    <header class="cabecera"><div><h1>Configuración</h1><p class="sub">Datos del negocio, metas, precios y recibos</p></div>
+      <div class="acciones"><button class="primario" form="form-config">Guardar cambios</button></div></header>
+    <div class="con-indice"><nav class="indice" aria-label="Secciones">${[['negocio', 'Negocio'], ['redes', 'Redes'], ['metas', 'Metas'], ['precios', 'Precios y entregas'], ['marca', 'Marca'], ['catalogo', 'Catálogo'], ['recibos', 'Recibos'], ['logos', 'Logos'], ['politicas', 'Políticas'], ['promos', 'Promociones']]
+      .map(([v, t]) => `<button type="button" data-seccion="config-${v}">${t}</button>`).join('')}</nav>
+    <div class="pila">
+    <form id="form-config" class="pila">
+      <section class="tarjeta" id="config-negocio"><h2>Negocio</h2><p class="suave" style="margin:-6px 0 14px">Estos datos aparecen en el catálogo y en los recibos.</p><div class="campos">
         ${campo('nombreNegocio', 'Nombre comercial')}${campo('telefono', 'Teléfono', 'tel')}
         ${campo('whatsapp', 'WhatsApp que recibe pedidos', 'tel', 'placeholder="3001234567"')}${campo('correo', 'Correo', 'email')}
         ${campo('direccion', 'Dirección')}${campo('horarios', 'Horarios de atención', 'text', 'placeholder="Lun a Sáb 9:00 a.m. – 7:00 p.m."')}
-        ${campo('instagram', 'Instagram (enlace)', 'url')}${campo('facebook', 'Facebook (enlace)', 'url')}${campo('tiktok', 'TikTok (enlace)', 'url')}
       </div></section>
-      <section class="tarjeta"><h2>Metas mensuales</h2><div class="campos">
+      <section class="tarjeta" id="config-redes"><h2>Redes</h2><p class="suave" style="margin:-6px 0 14px">Pega el enlace completo de cada perfil.</p><div class="campos">
+        ${campo('instagram', 'Instagram', 'url')}${campo('facebook', 'Facebook', 'url')}${campo('tiktok', 'TikTok', 'url')}
+      </div></section>
+      <section class="tarjeta" id="config-metas"><h2>Metas del mes</h2><div class="campos">
         <label>Meta de ventas del mes <input name="metaVentasMes" type="number" min="0" step="1000" data-numero value="${c.metaVentasMes || ''}" placeholder="Ej. 12000000"></label>
         <label>Meta de utilidad del mes <input name="metaUtilidadMes" type="number" min="0" step="1000" data-numero value="${c.metaUtilidadMes || ''}" placeholder="Ej. 6000000"></label>
-      </div><p class="suave" style="margin:10px 0 0">El panel principal muestra el avance. Déjalas vacías si no quieres usar metas.</p></section>
-      <section class="tarjeta"><h2>Precios y entregas</h2><div class="campos">
+      </div><p class="suave" style="margin:10px 0 0">El Inicio muestra el avance. Déjalas vacías si no quieres usar metas.</p></section>
+      <section class="tarjeta" id="config-precios"><h2>Precios y entregas</h2><div class="campos">
         <label>Incremento sobre el costo (%) <input name="porcentajeIncremento" type="number" min="0" data-numero value="${c.porcentajeIncremento}"></label>
         <label>Costo fijo del domicilio <input name="costoDomicilio" type="number" min="0" data-numero value="${c.costoDomicilio}"></label>
         <label>Domicilio gratis en pedidos desde <input name="envioGratisDesde" type="number" min="0" step="1000" data-numero value="${c.envioGratisDesde || ''}" placeholder="Ej. 200000"></label>
       </div><p class="suave" style="margin:10px 0 0">100 % = el precio sugerido es el doble del costo. Se redondea al millar más cercano.
         Si pones un valor de domicilio gratis, el catálogo lo anuncia arriba y no cobra el domicilio cuando el pedido llega a ese valor. Déjalo vacío para no usarlo.</p></section>
-      <section class="tarjeta"><h2>Marca</h2><div class="campos">
+      <section class="tarjeta" id="config-marca"><h2>Marca</h2><div class="campos">
         ${campo('frase', 'Frase de la marca', 'text', 'maxlength="120" placeholder="Ej. Un universo de belleza por descubrir."')}
         <label>Color principal
           <span class="fila" style="gap:10px;align-items:center;flex-wrap:nowrap">
@@ -2418,7 +2784,7 @@ async function configuracion() {
           </span>
         </label>
       </div><p class="suave" style="margin:10px 0 0">La frase va en arco sobre el logo del catálogo y al compartirlo. Del color principal salen todos los tonos del catálogo y del panel; el texto blanco debe leerse bien sobre él.</p></section>
-      <section class="tarjeta"><h2>Catálogo digital</h2>
+      <section class="tarjeta" id="config-catalogo"><h2>Catálogo digital</h2>
         <div class="fila">${check('catalogoHabilitado', 'Catálogo habilitado')}${check('mostrarAgotados', 'Mostrar productos agotados con etiqueta «Agotado» (si no, se ocultan)')}</div>
         <div class="fila" style="margin-top:1em;align-items:flex-start;gap:20px">
           <div id="qr"></div>
@@ -2430,13 +2796,13 @@ async function configuracion() {
           </div>
         </div>
       </section>
-      <section class="tarjeta"><h2>Recibos</h2>
+      <section class="tarjeta" id="config-recibos"><h2>Recibos</h2>
         <div class="fila">${check('reciboMostrarLogo', 'Logo')}${check('reciboMostrarDireccion', 'Dirección')}${check('reciboMostrarTelefono', 'Teléfono')}${check('reciboMostrarCliente', 'Datos del cliente')}</div>
         <label style="margin-top:.8em">Notas al pie del recibo <textarea name="notasRecibo">${esc(c.notasRecibo)}</textarea></label>
       </section>
-      <div class="fila fin"><button class="primario">Guardar configuración</button></div>
+      <div class="fila fin"><button class="primario">Guardar cambios</button></div>
     </form>
-    <section class="tarjeta"><h2>Logos</h2>
+    <section class="tarjeta" id="config-logos"><h2>Logos</h2>
       <p class="suave">Sube imágenes PNG, JPG o WEBP. Mejor con fondo transparente (PNG).</p>
       <div class="logos-marca">
         ${tarjetaLogo('logo', 'Logo principal', 'Para el panel, el inicio de sesión y los recibos. Sobre fondo claro.', c.logoUrl, false)}
@@ -2445,10 +2811,11 @@ async function configuracion() {
       </div>
     </section>
     <section class="tarjeta" id="config-politicas"></section>
-    <section class="tarjeta" id="config-promos"></section>`;
+    <section class="tarjeta" id="config-promos"></section></div></div>`;
+  $$('[data-seccion]').forEach((b) => b.addEventListener('click', () => $('#' + b.dataset.seccion).scrollIntoView({ behavior: 'smooth' })));
   intentar(promocionesCatalogo);
   intentar(politicasConfig);
-  // El color se ve en vivo al elegirlo (se guarda con "Guardar configuración").
+  // El color se ve en vivo al elegirlo (se guarda con "Guardar cambios").
   const selectorColor = $('#form-config [name="colorPrincipal"]');
   selectorColor.addEventListener('input', () => { $('#color-hex').textContent = selectorColor.value.toUpperCase(); aplicarColorMarca(selectorColor.value, false); });
 
@@ -2474,6 +2841,7 @@ async function configuracion() {
       negocio = await api('/api/configuracion', { metodo: 'PUT', datos: { ...datos, tieneLogo: c.tieneLogo } });
       aplicarColorMarca(negocio.colorPrincipal);
       pintarLogosMarca(negocio);
+      pintarLogoMenu(negocio);
       avisar('Configuración guardada');
     });
   });
@@ -2485,6 +2853,7 @@ async function configuracion() {
       avisar('Imagen actualizada');
       negocio = await api('/api/configuracion');
       pintarLogosMarca(negocio);
+      pintarLogoMenu(negocio);
       aplicarIconoMarca(negocio.iconoUrl);
       configuracion();
     });
@@ -2633,6 +3002,16 @@ function formularioPromocion(p, productos, orden = 1) {
   });
 }
 
+/** El menu es oscuro: usa el logo blanco del catalogo o, si no hay, el normal sobre fondo blanco. */
+function pintarLogoMenu(c) {
+  const logo = $('#logo-menu');
+  logo.src = c.logoBlancoUrl || c.logoUrl || '';
+  logo.alt = c.nombreNegocio;
+  logo.classList.toggle('sobre-blanco', !c.logoBlancoUrl);
+  logo.hidden = !logo.getAttribute('src');
+  $('#inicial-negocio').textContent = (c.nombreNegocio || 'N')[0].toUpperCase();
+}
+
 // ---------- Inicio ----------
 // Marca del negocio: color, icono y logos del panel.
 api('/api/configuracion').then((c) => {
@@ -2640,6 +3019,7 @@ api('/api/configuracion').then((c) => {
   aplicarColorMarca(c.colorPrincipal);
   aplicarIconoMarca(c.iconoUrl);
   pintarLogosMarca(c);
+  pintarLogoMenu(c);
   document.title = 'BeautyStock · ' + c.nombreNegocio;
 }).catch(() => {});
 navegar();

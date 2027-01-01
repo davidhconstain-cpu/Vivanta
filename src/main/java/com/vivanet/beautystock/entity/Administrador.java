@@ -38,6 +38,11 @@ public class Administrador {
 
     private LocalDateTime claveCambiada = LocalDateTime.now();
 
+    /** Huella SHA-256 del enlace para restablecer la contrasena, mientras haya uno sin usar. */
+    private String recuperacionHash;
+
+    private LocalDateTime recuperacionVence;
+
     protected Administrador() {
     }
 
@@ -50,8 +55,18 @@ public class Administrador {
     public void cambiarClave(String claveHash) {
         this.claveHash = claveHash;
         this.claveCambiada = LocalDateTime.now();
+        // Con contrasena nueva, un enlace de recuperacion anterior ya no sirve.
+        this.recuperacionHash = null;
+        this.recuperacionVence = null;
     }
 
+    public void permitirRecuperacion(String hash, LocalDateTime vence) {
+        this.recuperacionHash = hash;
+        this.recuperacionVence = vence;
+    }
+
+    public String getRecuperacionHash() { return recuperacionHash; }
+    public LocalDateTime getRecuperacionVence() { return recuperacionVence; }
     public Long getId() { return id; }
     public String getUsuario() { return usuario; }
     public void setUsuario(String usuario) { this.usuario = usuario; }

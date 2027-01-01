@@ -98,6 +98,14 @@ public class PanelService {
                     terminan > 0 ? terminan + " termina(n) hoy o mañana" : "Se muestran con el precio anterior tachado",
                     "Oferta", "inventario"));
         }
+        List<String> bajoCosto = activos.stream()
+                .filter(p -> !p.combo() && p.costo() > 0 && p.precioActual() <= p.costo())
+                .map(ProductoDto::nombre).toList();
+        if (!bajoCosto.isEmpty()) {
+            alertas.add(new AlertaDto("perdida", bajoCosto.size() == 1 ? "1 producto sin ganancia" : bajoCosto.size() + " productos sin ganancia",
+                    "Se vende por lo mismo o menos de lo que costó.",
+                    "Revisar", "inventario"));
+        }
         for (Venta v : porCobrar) {
             String quien = v.getCliente() != null ? v.getCliente().getNombre() : "Cliente";
             agregarVencimiento(alertas, v.getFechaVencimiento(), hoy,

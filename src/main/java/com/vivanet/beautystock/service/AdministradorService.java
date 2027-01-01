@@ -1,5 +1,8 @@
 package com.vivanet.beautystock.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.LocalDateTime;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -95,21 +98,52 @@ public class AdministradorService implements UserDetailsService, ApplicationRunn
         if (actual == null || !cifrado.matches(actual, a.getClaveHash())) {
             throw new NegocioException("La contraseña actual no es correcta.");
         }
-        if (nueva == null || nueva.length() < MINIMO) {
-            throw new NegocioException("La contraseña nueva debe tener al menos " + MINIMO + " caracteres.");
-        }
-        if (nueva.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAXIMO) {
-            throw new NegocioException("La contraseña nueva es demasiado larga (máximo " + MAXIMO + " caracteres).");
-        }
-        if (!nueva.equals(confirmacion)) {
-            throw new NegocioException("La confirmación no coincide con la contraseña nueva.");
-        }
+        validarNueva(nueva, confirmacion);
         if (nueva.equals(actual)) {
             throw new NegocioException("La contraseña nueva debe ser distinta de la actual.");
         }
         a.cambiarClave(cifrado.encode(nueva));
         log.info("El administrador cambió su contraseña.");
+        return cerrarSesiones(a, sesionActual);
+    }
 
+    @Transactional
+    public void guardarRecuperacion(String hash, LocalDateTime vence) {
+        administradores.findFirstByOrderByIdAsc()
+                .orElseThrow(() -> new NegocioException("No se encontró el usuario."))
+                .permitirRecuperacion(hash, vence);
+    }
+
+    /** Pone la contrasena nueva si el enlace es el ultimo enviado y no ha vencido. Cierra todas las sesiones. */
+    @Transactional
+    public void restablecerClave(String hash, String nueva, String confirmacion) {
+        Administrador a = administradores.findFirstByOrderByIdAsc().orElse(null);
+        if (a == null || a.getRecuperacionHash() == null || a.getRecuperacionVence() == null
+                || LocalDateTime.now().isAfter(a.getRecuperacionVence())
+                || !MessageDigest.isEqual(a.getRecuperacionHash().getBytes(StandardCharsets.UTF_8),
+                        hash.getBytes(StandardCharsets.UTF_8))) {
+            throw new NegocioException("Este enlace ya se usó o se venció. Pide uno nuevo.");
+        }
+        validarNueva(nueva, confirmacion);
+        a.cambiarClave(cifrado.encode(nueva));
+        cerrarSesiones(a, null);
+        log.warn("La contraseña se restableció con un enlace enviado al correo.");
+    }
+
+    private static void validarNueva(String nueva, String confirmacion) {
+        if (nueva == null || nueva.length() < MINIMO) {
+            throw new NegocioException("La contraseña nueva debe tener al menos " + MINIMO + " caracteres.");
+        }
+        if (nueva.getBytes(StandardCharsets.UTF_8).length > MAXIMO) {
+            throw new NegocioException("La contraseña nueva es demasiado larga (máximo " + MAXIMO + " caracteres).");
+        }
+        if (!nueva.equals(confirmacion)) {
+            throw new NegocioException("La confirmación no coincide con la contraseña nueva.");
+        }
+    }
+
+    /** Cierra las sesiones abiertas, menos la indicada. Devuelve cuantas cerro. */
+    private int cerrarSesiones(Administrador a, String sesionActual) {
         Map<String, ? extends Session> abiertas = sesiones.findByPrincipalName(a.getUsuario());
         int cerradas = 0;
         for (String id : abiertas.keySet()) {
