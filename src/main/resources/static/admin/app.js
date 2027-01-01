@@ -258,11 +258,11 @@ new MutationObserver(etiquetarTablas).observe(document.body, { childList: true, 
 // ---------- Navegacion ----------
 
 const vistas = {
-  panel, ventas, 'nueva-venta': nuevaVenta, pedidos, inventario, compras, clientes, gastos, reportes, configuracion, mas,
+  panel, ventas, 'nueva-venta': nuevaVenta, pedidos, inventario, compras, 'nueva-compra': nuevaCompra, clientes, gastos, reportes, configuracion, mas,
   productos: inventario, // la antigua seccion "Productos" ahora es parte de Inventario
 };
 /** Opcion del menu que se marca para cada vista. */
-const MENU_DE = { 'nueva-venta': 'ventas', productos: 'inventario' };
+const MENU_DE = { 'nueva-venta': 'ventas', 'nueva-compra': 'compras', productos: 'inventario' };
 
 let vistaActual = null;
 /** Si una vista tiene trabajo sin guardar (venta a medias), devuelve true para preguntar antes de salir. */
@@ -277,7 +277,7 @@ async function navegar() {
   }
   hayCambiosSinGuardar = null;
   vistaActual = nombre;
-  if (nombre !== 'inventario' && nombre !== 'clientes') abrirCon = null;
+  if (!['inventario', 'clientes', 'compras'].includes(nombre)) abrirCon = null;
   generacionVista++;
   const dibujar = vistas[nombre] || panel;
   const enMenu = MENU_DE[nombre] || (vistas[nombre] ? nombre : 'panel');
@@ -387,20 +387,21 @@ function cambiarTema() {
 // =====================================================================
 
 const ALERTA_ESTILO = {
-  stock: ['caja', '', 'Ver'], agotado: ['caja', 'rosa', 'Ver'], 'por-vencer': ['reloj', '', 'Ver'],
+  stock: ['caja', '', 'Pedir'], agotado: ['caja', 'rosa', 'Pedir'], transito: ['camion', 'rosa', 'Ver'], 'por-vencer': ['reloj', '', 'Ver'],
   vencido: ['reloj', 'rosa', 'Ver'], pedido: ['chat', '', 'Ver pedidos'], perdida: ['alerta', 'rosa', 'Revisar'],
 };
 
 /** Junta las alertas repetidas (decenas de agotados) en una sola linea, para que lo urgente quede a la vista. */
 function agruparAlertas(alertas) {
-  const urgentes = alertas.filter((a) => !['agotado', 'stock', 'oferta'].includes(a.tipo));
-  const juntar = (tipo, filtro, titulo, explicacion) => {
+  const urgentes = alertas.filter((a) => !['agotado', 'stock', 'oferta'].includes(a.tipo))
+    .map((a) => a.vista === 'compras' ? { ...a, filtro: a.tipo === 'transito' ? 'en-camino' : 'por-pagar' } : a);
+  const juntar = (tipo, titulo, explicacion) => {
     const lista = alertas.filter((a) => a.tipo === tipo);
-    return lista.length ? [{ tipo, vista: 'inventario', filtro, titulo: titulo(lista.length),
+    return lista.length ? [{ tipo, vista: 'compras', filtro: 'por-pedir', titulo: titulo(lista.length),
       detalle: explicacion || lista.slice(0, 3).map((a) => a.titulo).join(', ') + (lista.length > 3 ? '…' : '') }] : [];
   };
-  return [...urgentes, ...juntar('stock', 'bajo', (n) => n === 1 ? '1 producto con stock bajo' : `${n} productos con stock bajo`),
-    ...juntar('agotado', 'agotados', (n) => n === 1 ? '1 producto agotado' : `${n} productos agotados`, 'No se pueden vender hasta registrar una compra.')];
+  return [...urgentes, ...juntar('stock', (n) => n === 1 ? '1 producto con stock bajo' : `${n} productos con stock bajo`),
+    ...juntar('agotado', (n) => n === 1 ? '1 producto agotado' : `${n} productos agotados`, 'No se pueden vender hasta registrar una compra.')];
 }
 
 const haceDias = (iso) => {
@@ -461,7 +462,7 @@ async function panel() {
   const pasos = [
     [d.whatsappConfigurado, 'Configura el WhatsApp y los datos del negocio', 'configuracion'],
     [d.productosActivos > 0, 'Crea tus productos (con foto)', 'inventario'],
-    [d.unidadesInventario > 0, 'Registra una compra para cargar existencias', 'compras'],
+    [d.unidadesInventario > 0, 'Registra una compra para cargar existencias', 'nueva-compra'],
   ];
   const guia = pasos.every(([listo]) => listo) ? '' : `
     <section class="tarjeta">
@@ -494,7 +495,7 @@ async function panel() {
       <div class="acciones" style="flex:1 1 auto;justify-content:flex-end">
         <div class="buscador">${icono('buscar')}<input type="search" id="buscar-todo" placeholder="Producto, cliente o venta" aria-label="Buscar producto, cliente o venta" autocomplete="off">
           <ul class="resultados" id="resultados-todo" hidden></ul></div>
-        <a class="boton" href="#compras">Registrar compra</a>
+        <a class="boton" href="#nueva-compra">Registrar compra</a>
         <a class="boton primario" href="#nueva-venta">${icono('mas', 18)}Nueva venta</a>
       </div>
     </header>
@@ -532,7 +533,7 @@ async function panel() {
         <div class="mini-datos" style="margin-top:auto;padding-top:18px">
           <div>Inventario<strong>${d.unidadesInventario.toLocaleString('es-CO')} unidades</strong>${cop(d.valorInventario)} al costo, en ${d.productosActivos} productos</div>
           ${ofertas ? `<div>Catálogo<strong>${parseInt(ofertas.titulo, 10)} oferta${parseInt(ofertas.titulo, 10) === 1 ? '' : 's'}</strong>${esc(ofertas.detalle)}</div>` : ''}
-          ${d.cuentasPorPagar ? `<div>Por pagar<strong>${cop(d.cuentasPorPagar)}</strong>a proveedores</div>` : ''}
+          ${d.cuentasPorPagar ? `<a href="#compras" data-abrir-con="por-pagar">Por pagar<strong>${cop(d.cuentasPorPagar)}</strong>a proveedores ›</a>` : ''}
         </div>
       </section>
     </div>`;
@@ -596,7 +597,7 @@ async function inventario({ conservar = false } = {}) {
         <button type="button" id="btn-categorias">Categorías</button>
         <button type="button" id="btn-nuevo-set">Nuevo set</button>
         <button type="button" id="btn-nuevo">${icono('mas', 18)}Nuevo producto</button>
-        <a class="boton primario" href="#compras">Registrar compra</a>
+        <a class="boton primario" href="#nueva-compra">Registrar compra</a>
       </div>
     </header>
     <div class="pestanas" role="tablist"><button class="activo" data-pestana="productos">Productos</button><button data-pestana="trazabilidad">Trazabilidad</button><button data-pestana="movimientos">Movimientos</button><button data-pestana="perla">Perla (bisutería)</button></div>
@@ -694,7 +695,9 @@ async function productosPerla() {
 }
 
 async function listaProductos() {
-  const todos = await api('/api/productos');
+  const [todos, transitos] = await Promise.all([api('/api/productos'), api('/api/compras/transito')]);
+  const camino = unidadesEnCamino(transitos);
+  todos.forEach((p) => { p.enCamino = camino.get(p.id) || 0; });
   const estado = listaInventario;
   const FILTROS = {
     activos: (p) => p.activo, bajo: (p) => p.activo && p.stockBajo && p.existencias > 0, agotados: (p) => p.activo && !p.combo && p.existencias === 0,
@@ -719,8 +722,9 @@ async function listaProductos() {
     if (!p.activo) return estadoProducto(p);
     const reservado = p.reservado ? ` <span class="suave" title="Reservadas por pedidos">(${p.reservado} res.)</span>` : '';
     if (p.combo) return `<span title="Sets que se pueden armar con lo que hay">${p.disponible} set(s)</span>${reservado}`;
-    if (p.existencias === 0) return '<span class="etiqueta agotado">Agotado</span>';
-    return (p.stockBajo ? `<span class="etiqueta bajo">Quedan ${p.existencias}</span>` : p.existencias) + reservado;
+    const viene = p.enCamino ? `<br><small class="suave">vienen ${p.enCamino}</small>` : '';
+    if (p.existencias === 0) return '<span class="etiqueta agotado">Agotado</span>' + viene;
+    return (p.stockBajo ? `<span class="etiqueta bajo">Quedan ${p.existencias}</span>` : p.existencias) + reservado + viene;
   };
   const abrir = (id) => {
     estado.elegido = id;
@@ -735,7 +739,8 @@ async function listaProductos() {
       && (!texto || normalizar(`${p.nombre} ${p.codigo} ${p.codigoRevista || ''} ${p.marca} ${p.categoriaNombre || ''}`).includes(texto)));
     const visibles = lista.slice(0, estado.cuantos);
     $('#tabla-productos').innerHTML = lista.length ? `
-      ${estado.filtro === 'revista' ? '<div class="aviso-caja" style="margin-bottom:12px"><span>Ya están creados, pero los clientes no los ven. Cuando compres uno, escríbelo en <a href="#compras">Registrar compra</a> con su código de revista: ahí se activa solo, con su costo y el precio sugerido.</span></div>' : ''}
+      ${['bajo', 'agotados'].includes(estado.filtro) ? `<div class="aviso-caja pasar-pedir"><span>En Compras puedes escogerlos por marca y armar el pedido.</span><a class="boton" href="#compras" data-abrir-con="por-pedir">Ir a Por pedir</a></div>` : ''}
+      ${estado.filtro === 'revista' ? '<div class="aviso-caja" style="margin-bottom:12px"><span>Ya están creados, pero los clientes no los ven. Cuando compres uno, escríbelo en <a href="#nueva-compra">Registrar compra</a> con su código de revista: ahí se activa solo, con su costo y el precio sugerido.</span></div>' : ''}
       <div class="tabla-contenedor compacta"><table>
         <thead><tr><th>Producto</th><th class="num">Stock</th><th class="num">Costo</th><th class="num">Precio</th><th class="num">Ganancia</th></tr></thead>
         <tbody>${visibles.map((p) => `<tr class="seleccionable ${p.activo ? '' : 'inactivo'} ${p.id === estado.elegido ? 'elegida' : ''}" data-id="${p.id}" tabindex="0">
@@ -815,12 +820,12 @@ async function detalleProducto(p) {
       <p class="suave" style="margin:-10px 0 0">${esc(p.codigo)} · ${esc(p.marca)}${p.categoriaNombre ? ' · ' + esc(p.categoriaNombre) : ''}${p.codigoRevista ? ` · revista ${esc(p.codigoRevista)}` : ''} ${estadoProducto(p)}</p>
       <div class="tres"><span>Precio<strong>${cop(p.precioActual)}</strong></span><span>Costo<strong>${cop(p.costo)}</strong></span>
         <span>Ganancia<strong class="${p.costo && p.precioActual <= p.costo ? 'en-perdida' : ''}">${p.costo ? cop(p.precioActual - p.costo) : '—'}</strong></span>
-        <span>Stock<strong>${p.existencias}</strong></span><span>Mínimo<strong>${p.stockMinimo}</strong></span>${p.reservado ? `<span>Reservado<strong>${p.reservado}</strong></span>` : ''}</div>
+        <span>Stock<strong>${p.existencias}</strong></span><span>Mínimo<strong>${p.stockMinimo}</strong></span>${p.reservado ? `<span>Reservado<strong>${p.reservado}</strong></span>` : ''}${p.enCamino ? `<span>En camino<strong>${p.enCamino}</strong></span>` : ''}</div>
       ${avisoPerdida(p)}
       ${p.precioOferta ? `<p style="margin:0"><span class="etiqueta numero">Oferta</span> ${cop(p.precioOferta)} en lugar de ${cop(p.precioVenta)} (−${Math.round((1 - p.precioOferta / p.precioVenta) * 100)} %) · ${textoVigencia(p)}${p.ofertaActiva ? '' : ' · <strong>no está activa hoy</strong>'}</p>` : ''}
       ${!bajoCosto(p) && p.costo && p.precioVenta !== p.precioSugerido ? `<p class="suave" style="margin:0">Precio sugerido con el costo actual: ${cop(p.precioSugerido)}.</p>` : ''}
       <div class="dos-botones"><button type="button" data-accion="editar">${icono('editar', 18)}Editar</button><button type="button" data-accion="fotos">${icono('foto', 18)}Fotos (${p.imagenes.length})</button></div>
-      <div class="lista-acciones">${accionFicha('ajustar', 'caja', 'Ajustar existencias')}${accionFicha('historial', 'etiqueta', 'Historial de precios')}${accionFicha('trazabilidad', 'repetir', 'Entradas y salidas')}</div>
+      <div class="lista-acciones">${p.activo ? accionFicha('pedir', 'camion', paraPedir.has(p.id) ? 'Ya está en Por pedir' : 'Agregar a Por pedir') : ''}${accionFicha('ajustar', 'caja', 'Ajustar existencias')}${accionFicha('historial', 'etiqueta', 'Historial de precios')}${accionFicha('trazabilidad', 'repetir', 'Entradas y salidas')}</div>
       <div><h3 style="margin:0 0 4px">Lotes que entraron</h3>
         <div class="renglones">${lotes.map((l) => `<div><span>${fechaCorta(l.fecha)} · ${esc(l.origen)}<br><small>quedan ${l.cantidadDisponible} de ${l.cantidadInicial}</small></span><span>${cop(l.costoUnitario)}</span></div>`).join('') || '<p class="suave" style="margin:0">Todavía no ha entrado mercancía. Registra una compra.</p>'}</div>
         ${lotes.length ? '<small class="suave">Se vende primero lo que entró antes.</small>' : ''}</div>
@@ -828,6 +833,11 @@ async function detalleProducto(p) {
   const acciones = {
     editar: () => formularioProducto(p, recargar),
     fotos: () => gestionarImagenes(p.id, recargar),
+    pedir: () => {
+      if (!paraPedir.has(p.id)) paraPedir.set(p.id, Math.max(1, p.stockMinimo + 1 - p.disponible - p.enCamino));
+      avisar(`${p.nombre} está en Por pedir (${plural(paraPedir.size, 'producto escogido', 'productos escogidos')})`);
+      $('[data-accion="pedir"]', m).childNodes[1].textContent = 'Ya está en Por pedir';
+    },
     ajustar: () => ajustarInventario(p, recargar),
     historial: () => historialPrecios(p),
     sugerido: () => {
@@ -1282,10 +1292,287 @@ let transitoParaRecibir = null;
 function estadoTransito(t) {
   if (t.fechaEstimada && t.fechaEstimada < hoyISO()) return '<span class="etiqueta peligro">Retrasado</span>';
   if (t.fechaEstimada === hoyISO()) return '<span class="etiqueta ok">Llega hoy</span>';
-  return '<span class="etiqueta bajo">En tránsito</span>';
+  return '<span class="etiqueta bajo">En camino</span>';
 }
 
+/** Pestana de Compras que se ve; se recuerda mientras la pagina este abierta. */
+let pestanaCompras = 'por-pedir';
+/** Lo marcado en «Por pedir»: id del producto -> cantidad. Se conserva al cambiar de pantalla. */
+const paraPedir = new Map();
+/** Productos escogidos en «Por pedir» que llenan el formulario de compra. */
+let pedidoPorArmar = null;
+const plural = (n, uno, varios) => `${n.toLocaleString('es-CO')} ${n === 1 ? uno : varios}`;
+/** Unidades que vienen en los pedidos en camino, por producto. */
+const unidadesEnCamino = (transitos) => transitos.reduce((m, t) => {
+  t.items.forEach((i) => m.set(i.productoId, (m.get(i.productoId) || 0) + i.cantidad));
+  return m;
+}, new Map());
+
+/** Compras: lo que hay que pedir, lo que viene en camino y lo que ya se recibio. */
 async function compras() {
+  const pedida = tomarFiltro();
+  const soloPorPagar = pedida === 'por-pagar';
+  if (pedida) pestanaCompras = soloPorPagar ? 'recibidas' : pedida;
+  vista().innerHTML = `
+    <header class="cabecera">
+      <div><h1>Compras</h1><p class="sub">Lo que hay que pedir, lo que viene en camino y lo que ya llegó</p></div>
+      <div class="acciones"><a class="boton primario" href="#nueva-compra">${icono('mas', 18)}Registrar compra</a></div>
+    </header>
+    <div class="pestanas" role="tablist">${[['por-pedir', 'Por pedir'], ['en-camino', 'En camino'], ['recibidas', 'Recibidas']]
+      .map(([v, t]) => `<button type="button" role="tab" data-compras="${v}">${t} <span class="cuenta"></span></button>`).join('')}</div>
+    <div id="contenido-compras" class="pila"></div>`;
+  const generacion = generacionVista;
+  const mostrar = (porPagar = false) => intentar(async () => {
+    const actual = pestanaCompras;
+    $$('[data-compras]').forEach((b) => { b.classList.toggle('activo', b.dataset.compras === actual); b.setAttribute('aria-selected', String(b.dataset.compras === actual)); });
+    $('#contenido-compras').innerHTML = '<p class="suave">Cargando…</p>';
+    const transitos = await api('/api/compras/transito');
+    const vigente = () => generacion === generacionVista && actual === pestanaCompras;
+    if (!vigente()) return;
+    $('[data-compras="en-camino"] .cuenta').textContent = transitos.length || '';
+    if (actual === 'por-pedir') await comprasPorPedir(transitos, vigente);
+    else if (actual === 'en-camino') comprasEnCamino(transitos, mostrar);
+    else await comprasRecibidas(porPagar, vigente);
+  });
+  $$('[data-compras]').forEach((b) => b.addEventListener('click', () => { pestanaCompras = b.dataset.compras; mostrar(); }));
+  await mostrar(soloPorPagar);
+}
+
+const DIAS_DE_VENTAS = 60;
+const VENDE_BIEN = 2; // unidades vendidas en esos dias para entrar en «Más vendidos»
+
+/** Agotados y con stock bajo, por marca, descontando lo que ya viene. */
+async function comprasPorPedir(transitos, vigente) {
+  const desde = new Date();
+  desde.setDate(desde.getDate() - DIAS_DE_VENTAS + 1);
+  const [todos, reporte] = await Promise.all([api('/api/productos?soloActivos=true'),
+    api('/api/reportes?' + paramsReporte({ desde: isoLocal(desde), hasta: hoyISO(), agrupar: 'MES' }))]);
+  if (!vigente()) return;
+  const vendidas = new Map();
+  const sumar = (id, n) => vendidas.set(id, (vendidas.get(id) || 0) + n);
+  for (const v of reporte.productos) {
+    const p = todos.find((x) => x.id === v.id);
+    if (p?.combo) p.componentes.forEach((c) => sumar(c.productoId, c.cantidad * v.unidades)); // un set gasta sus productos
+    else sumar(v.id, v.unidades);
+  }
+  const camino = unidadesEnCamino(transitos);
+  // Alcanza para lo que se vende en un mes, o al menos hasta pasar el stock minimo.
+  const filas = todos.filter((p) => !p.combo).map((p) => {
+    const vende = vendidas.get(p.id) || 0;
+    const viene = camino.get(p.id) || 0;
+    const meta = Math.max(Math.ceil(vende / 2), p.stockMinimo + 1);
+    return { p, vende, viene, falta: meta - p.disponible - viene, corto: p.disponible <= 0 || p.stockBajo };
+  });
+  const porPedir = filas.filter((f) => (f.corto && f.falta > 0) || paraPedir.has(f.p.id));
+  const yaVienen = filas.filter((f) => f.corto && f.falta <= 0 && f.viene && !paraPedir.has(f.p.id)).length;
+  const seVenden = porPedir.filter((f) => f.vende >= VENDE_BIEN || paraPedir.has(f.p.id)).length;
+  for (const id of [...paraPedir.keys()]) if (!filas.some((f) => f.p.id === id)) paraPedir.delete(id); // desactivado o convertido en set
+  let filtro = seVenden ? 'venden' : 'todos';
+  let texto = '';
+  $('[data-compras="por-pedir"] .cuenta').textContent = '';
+
+  const chip = (v, t, n) => `<button type="button" class="chip" data-pedir-ver="${v}">${t} <span>${n}</span></button>`;
+  $('#contenido-compras').innerHTML = `
+    <div class="barra" style="align-items:center">
+      <div class="buscador">${icono('buscar')}<input type="search" id="buscar-pedir" placeholder="Nombre, código o marca" aria-label="Buscar por nombre, código o marca"></div>
+      <div class="chips" role="group" aria-label="Qué productos ver">${chip('venden', 'Más vendidos', seVenden)}${chip('todos', 'Todos', porPedir.length)}${chip('marcados', 'Escogidos', paraPedir.size)}</div>
+    </div>
+    <p class="suave" style="margin:0" id="nota-pedir"></p>
+    <div id="lista-pedir" class="pila"></div>
+    <div class="barra-pedido" id="barra-pedido" hidden><div><strong id="pedido-cuantos"></strong><span id="pedido-valor"></span></div>
+      <button type="button" class="enlace-boton" id="vaciar-pedido">Quitar todo</button><button type="button" class="primario" id="armar-pedido">Armar pedido</button></div>`;
+
+  const resumen = () => {
+    const elegidas = filas.filter((f) => paraPedir.has(f.p.id));
+    const unidades = elegidas.reduce((s, f) => s + paraPedir.get(f.p.id), 0);
+    const sinCosto = elegidas.filter((f) => !f.p.costo).length;
+    $('#barra-pedido').hidden = !elegidas.length;
+    $('#pedido-cuantos').textContent = `${plural(elegidas.length, 'producto', 'productos')} · ${plural(unidades, 'unidad', 'unidades')}`;
+    $('#pedido-valor').textContent = `Aprox. ${cop(elegidas.reduce((s, f) => s + paraPedir.get(f.p.id) * f.p.costo, 0))}${sinCosto ? ` · ${sinCosto} sin costo` : ''}`;
+    $('[data-pedir-ver="marcados"] span').textContent = elegidas.length;
+    $$('[data-todos-marca]').forEach((b) => {
+      const casillas = $$('[data-pedir]', b.closest('section'));
+      b.textContent = casillas.every((c) => c.checked) ? 'Quitar todos' : 'Escoger todos';
+    });
+  };
+  const fila = ({ p, vende, viene, falta }) => `<li><label class="elegir"><input type="checkbox" data-pedir="${p.id}" ${paraPedir.has(p.id) ? 'checked' : ''}>
+      <img class="miniatura" src="${fotoProducto(p)}" alt="" loading="lazy"><span class="texto"><strong>${esc(p.nombre)}</strong>
+      <small>${esc(p.codigo)}${p.codigoRevista ? ` · revista ${esc(p.codigoRevista)}` : ''} · ${p.costo ? cop(p.costo) : '<span class="texto-aviso">sin costo</span>'}</small>
+      <small>${vende ? `Vendiste ${vende} en ${DIAS_DE_VENTAS} días` : `Sin ventas en ${DIAS_DE_VENTAS} días`}${viene ? ` · <strong>vienen ${viene}</strong>` : ''}</small></span></label>
+      <span class="estado">${p.existencias === 0 ? '<span class="etiqueta agotado">Agotado</span>' : p.disponible <= 0 ? '<span class="etiqueta bajo">Reservado</span>' : `<span class="etiqueta ${p.stockBajo ? 'bajo' : 'neutra'}">Quedan ${p.disponible}</span>`}</span>
+      <input type="number" min="1" step="1" inputmode="numeric" data-cantidad="${p.id}" value="${paraPedir.get(p.id) ?? Math.max(1, falta)}" aria-label="Cantidad a pedir de ${esc(p.nombre)}"></li>`;
+  const dibujar = () => {
+    $$('[data-pedir-ver]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pedirVer === filtro)));
+    const palabras = normalizar(texto).trim().split(/\s+/);
+    const lista = porPedir.filter((f) => (filtro === 'todos' || paraPedir.has(f.p.id) || (filtro === 'venden' && f.vende >= VENDE_BIEN))
+      && palabras.every((x) => normalizar(`${f.p.nombre} ${f.p.codigo} ${f.p.codigoRevista || ''} ${f.p.marca}`).includes(x)))
+      .sort((a, b) => b.vende - a.vende || a.p.nombre.localeCompare(b.p.nombre, 'es'));
+    const marcas = new Map();
+    for (const f of lista) {
+      const clave = normalizar(f.p.marca).trim();
+      if (!marcas.has(clave)) marcas.set(clave, { nombre: f.p.marca || 'Sin marca', filas: [] });
+      marcas.get(clave).filas.push(f);
+    }
+    $('#nota-pedir').textContent = `Agotados y con stock bajo. La cantidad sugerida alcanza para un mes de ventas o para pasar el stock mínimo; puedes cambiarla.${yaVienen ? ` ${plural(yaVienen, 'producto más ya viene', 'productos más ya vienen')} en camino.` : ''}`;
+    $('#lista-pedir').innerHTML = [...marcas.values()].sort((a, b) => b.filas.length - a.filas.length).map((m) => `<section class="tarjeta">
+        <div class="titulo-tarjeta"><h2>${esc(m.nombre)} <span class="suave" style="font:500 15px var(--fuente)">${m.filas.length}</span></h2><button type="button" class="enlace-boton" data-todos-marca>Escoger todos</button></div>
+        <ul class="por-pedir">${m.filas.map(fila).join('')}</ul></section>`).join('')
+      || `<div class="tarjeta vacio">${porPedir.length ? 'No hay productos con ese filtro.' : 'No hay nada por pedir: ningún producto está agotado ni con stock bajo.'}</div>`;
+    resumen();
+  };
+  const cantidadDe = (id) => Math.max(1, Math.floor(Number($(`[data-cantidad="${id}"]`).value) || 1));
+  const marcar = (casilla) => {
+    const id = Number(casilla.dataset.pedir);
+    if (casilla.checked) paraPedir.set(id, cantidadDe(id)); else paraPedir.delete(id);
+  };
+  const caja = $('#lista-pedir');
+  caja.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.pedir) marcar(t);
+    if (t.dataset.cantidad) { // cambiar la cantidad tambien lo escoge
+      t.value = cantidadDe(t.dataset.cantidad);
+      const casilla = $(`[data-pedir="${t.dataset.cantidad}"]`);
+      casilla.checked = true;
+      marcar(casilla);
+    }
+    resumen();
+  });
+  caja.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-todos-marca]');
+    if (!b) return;
+    const casillas = $$('[data-pedir]', b.closest('section'));
+    const poner = !casillas.every((c) => c.checked);
+    casillas.forEach((c) => { c.checked = poner; marcar(c); });
+    resumen();
+  });
+  $$('[data-pedir-ver]').forEach((b) => b.addEventListener('click', () => { filtro = b.dataset.pedirVer; dibujar(); }));
+  let espera;
+  $('#buscar-pedir').addEventListener('input', (e) => { clearTimeout(espera); espera = setTimeout(() => { texto = e.target.value; if (vigente()) dibujar(); }, 200); });
+  $('#vaciar-pedido').addEventListener('click', () => { paraPedir.clear(); dibujar(); });
+  $('#armar-pedido').addEventListener('click', () => {
+    const elegidas = filas.filter((f) => paraPedir.has(f.p.id));
+    const marcas = new Set(elegidas.map((f) => normalizar(f.p.marca).trim()));
+    pedidoPorArmar = { proveedor: marcas.size === 1 ? elegidas[0].p.marca : '',
+      items: elegidas.map((f) => ({ productoId: f.p.id, cantidad: paraPedir.get(f.p.id), costoUnitario: f.p.costo || '' })) };
+    location.hash = '#nueva-compra';
+  });
+  dibujar();
+}
+
+/** Pedidos que todavia no llegan: ver, recibir o eliminar. */
+function comprasEnCamino(lista, recargar) {
+  const diasTarde = (t) => t.fechaEstimada && t.fechaEstimada < hoyISO() ? diasEntre(t.fechaEstimada, hoyISO()) - 1 : 0;
+  $('#contenido-compras').innerHTML = lista.length ? `
+    <section class="indicadores" aria-label="Resumen de lo que viene">
+      <div class="indicador rosa"><span class="titulo">En camino</span><span class="valor">${cop(lista.reduce((s, t) => s + t.total, 0))}</span><span class="detalle">${plural(lista.length, 'pedido', 'pedidos')}</span></div>
+      <div class="indicador"><span class="titulo">Unidades</span><span class="valor">${lista.reduce((s, t) => s + t.unidades, 0).toLocaleString('es-CO')}</span></div>
+      <div class="indicador"><span class="titulo">Retrasados</span><span class="valor">${lista.filter(diasTarde).length}</span></div>
+    </section>
+    <div class="tabla-contenedor compacta"><table>
+      <thead><tr><th>Pedido</th><th>Llegada estimada</th><th class="num">Unidades</th><th class="num">Valor</th><th class="num">Estado</th></tr></thead>
+      <tbody>${lista.map((t) => `<tr class="seleccionable" data-id="${t.id}" tabindex="0">
+        <td><strong>${t.numero}${t.proveedor ? ' · ' + esc(t.proveedor) : ''}</strong><br><span class="suave">${plural(t.items.length, 'producto', 'productos')}${t.nota ? ' · ' + esc(t.nota) : ''}</span>
+          <span class="solo-movil suave">${t.fechaEstimada ? 'Llega el ' + fecha(t.fechaEstimada + 'T00:00') : 'Sin fecha de llegada'}</span></td>
+        <td class="oculta">${t.fechaEstimada ? fecha(t.fechaEstimada + 'T00:00') : '<span class="suave">Sin fecha</span>'}${diasTarde(t) ? `<br><span class="texto-perdida">hace ${plural(diasTarde(t), 'día', 'días')}</span>` : ''}</td>
+        <td class="num oculta">${t.unidades}</td><td class="num"><strong>${cop(t.total)}</strong></td><td class="num">${estadoTransito(t)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="suave" style="margin:0">Lo que viene en camino no cuenta en el inventario ni como deuda. Al recibirlo se registra como compra.</p>`
+    : `<section class="tarjeta"><div class="sin-datos"><span class="redondo">${icono('camion')}</span><h3>No hay pedidos en camino</h3>
+      <p class="suave">Cuando le pidas algo a un proveedor, guárdalo aquí para saber qué viene y cuándo llega.</p><a class="boton tenue" href="#nueva-compra">Guardar un pedido</a></div></section>`;
+  $$('#contenido-compras tr[data-id]').forEach((f) => {
+    const abrir = () => verTransito(lista.find((t) => t.id === Number(f.dataset.id)), recargar);
+    f.addEventListener('click', abrir);
+    f.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrir(); });
+  });
+}
+
+function verTransito(t, recargar) {
+  const m = abrirModal('Pedido en camino ' + t.numero, `
+    <p>${t.proveedor ? esc(t.proveedor) + ' · ' : ''}pedido el ${fecha(t.fechaPedido + 'T00:00')}${t.fechaEstimada ? ' · llegada estimada ' + fecha(t.fechaEstimada + 'T00:00') : ''} ${estadoTransito(t)}</p>
+    ${t.nota ? `<p class="suave">${esc(t.nota)}</p>` : ''}
+    <div class="tabla-contenedor"><table><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Costo</th><th class="num">Subtotal</th></tr></thead>
+    <tbody>${t.items.map((i) => `<tr><td>${esc(i.productoNombre)} <span class="suave">· ${esc(i.productoCodigo)}</span>${i.productoActivo ? '' : ' <span class="etiqueta neutra">Inactivo</span>'}${i.descripcion ? `<br><span class="suave">${esc(i.descripcion)}</span>` : ''}</td>
+      <td class="num">${i.cantidad}</td><td class="num">${cop(i.costoUnitario)}</td><td class="num">${cop(i.subtotal)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><th>Total</th><th class="num">${t.unidades}</th><th></th><th class="num">${cop(t.total)}</th></tr></tfoot></table></div>
+    <p class="suave">Todavía no está en el inventario ni cuenta como deuda con el proveedor.</p>
+    <div class="modal-pie"><button class="peligro" id="eliminar-transito">Eliminar pedido</button>
+      <button class="primario" id="recibir-transito">Recibir o cambiar</button></div>`, { grande: true });
+  $('#recibir-transito', m).addEventListener('click', () => {
+    transitoParaRecibir = t;
+    location.hash = '#nueva-compra';
+  });
+  $('#eliminar-transito', m).addEventListener('click', () => {
+    if (!confirm(`¿Eliminar el pedido ${t.numero}? Úsalo si se canceló. No afecta el inventario.`)) return;
+    intentar(async () => {
+      await api('/api/compras/transito/' + t.id, { metodo: 'DELETE' });
+      cerrarModal();
+      avisar(`Pedido ${t.numero} eliminado`);
+      recargar();
+    });
+  });
+}
+
+/** Historial de compras y lo que se debe a los proveedores. */
+async function comprasRecibidas(porPagar, vigente) {
+  let soloDeuda = porPagar;
+  let texto = '';
+  let cuantas = POR_PARTE;
+  let todas = [];
+  const vencida = (c) => c.saldo > 0 && c.fechaVencimiento && c.fechaVencimiento < hoyISO();
+  const suma = (lista) => lista.reduce((s, c) => s + c.saldo, 0);
+  const cargar = () => intentar(async () => {
+    todas = await api('/api/compras?pendientes=false');
+    if (vigente()) dibujar();
+  });
+  $('#contenido-compras').innerHTML = `
+    <section class="indicadores" id="resumen-compras" aria-label="Resumen de compras"></section>
+    <div class="barra" style="align-items:center">
+      <div class="buscador">${icono('buscar')}<input type="search" id="buscar-recibidas" placeholder="Número, proveedor o producto" aria-label="Buscar por número, proveedor o producto"></div>
+      <div class="chips" role="group" aria-label="Qué compras ver"><button type="button" class="chip" data-por-pagar="">Todas <span></span></button><button type="button" class="chip" data-por-pagar="1">Por pagar <span></span></button></div>
+    </div>
+    <div id="lista-recibidas"></div>`;
+  const dibujar = () => {
+    const activas = todas.filter((c) => !c.anulada);
+    const conDeuda = activas.filter((c) => c.saldo > 0);
+    const delMes = activas.filter((c) => c.fecha.startsWith(hoyISO().slice(0, 7)));
+    $('#resumen-compras').innerHTML = `
+      <div class="indicador rosa"><span class="titulo">Debes a proveedores</span><span class="valor">${cop(suma(conDeuda))}</span><span class="detalle">${conDeuda.length ? plural(conDeuda.length, 'compra', 'compras') : 'Estás al día'}</span></div>
+      <div class="indicador"><span class="titulo">Vencido</span><span class="valor ${conDeuda.some(vencida) ? 'texto-perdida' : ''}">${cop(suma(conDeuda.filter(vencida)))}</span></div>
+      <div class="indicador"><span class="titulo">Comprado este mes</span><span class="valor">${cop(delMes.reduce((s, c) => s + c.total, 0))}</span><span class="detalle">${plural(delMes.length, 'compra', 'compras')}</span></div>`;
+    $$('[data-por-pagar]').forEach((b) => { b.setAttribute('aria-pressed', String(!!b.dataset.porPagar === soloDeuda)); b.lastElementChild.textContent = b.dataset.porPagar ? conDeuda.length : todas.length; });
+    const palabras = normalizar(texto).trim().split(/\s+/);
+    const lista = (soloDeuda ? conDeuda : todas).filter((c) => { const t = normalizar(`${c.numero} ${c.proveedor || ''} ${c.items.map((i) => i.productoNombre).join(' ')}`); return palabras.every((x) => t.includes(x)); });
+    // Por pagar: primero lo que vence antes. Todas: lo mas reciente.
+    if (soloDeuda) lista.sort((a, b) => (a.fechaVencimiento || '9').localeCompare(b.fechaVencimiento || '9'));
+    const visibles = lista.slice(0, cuantas);
+    $('#lista-recibidas').innerHTML = lista.length ? `<div class="tabla-contenedor compacta"><table>
+      <thead><tr><th>Compra</th><th>Fecha</th><th class="num">Total</th><th class="num">Debes</th><th>Vence</th><th class="num">Estado</th></tr></thead>
+      <tbody>${visibles.map((c) => `<tr class="seleccionable ${c.anulada ? 'inactivo' : ''}" data-id="${c.id}" tabindex="0">
+        <td><strong>${c.numero}${c.proveedor ? ' · ' + esc(c.proveedor) : ''}</strong><br><span class="suave">${plural(c.items.reduce((s, i) => s + i.cantidad, 0), 'unidad', 'unidades')}</span>
+          <span class="solo-movil suave">${fecha(c.fecha + 'T00:00')}${c.saldo ? ` · debes ${cop(c.saldo)}` : ''}</span></td>
+        <td class="oculta">${fecha(c.fecha + 'T00:00')}</td><td class="num"><strong>${cop(c.total)}</strong></td><td class="num oculta">${c.saldo ? cop(c.saldo) : '—'}</td>
+        <td class="oculta">${c.saldo && c.fechaVencimiento ? fecha(c.fechaVencimiento + 'T00:00') : '—'}</td><td class="num">${estadoCompra(c)}</td></tr>`).join('')}</tbody></table></div>${botonVerMas(visibles.length, lista.length)}`
+      : `<div class="tarjeta vacio">${soloDeuda && !texto ? 'No le debes nada a los proveedores.' : 'No hay compras para mostrar.'}</div>`;
+    $('#lista-recibidas [data-ver-mas]')?.addEventListener('click', () => { cuantas += POR_PARTE; dibujar(); });
+    $$('#lista-recibidas tr[data-id]').forEach((f) => {
+      const abrir = () => intentar(() => verCompra(f.dataset.id, cargar));
+      f.addEventListener('click', abrir);
+      f.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrir(); });
+    });
+  };
+  let espera;
+  $('#buscar-recibidas').addEventListener('input', (e) => { clearTimeout(espera); espera = setTimeout(() => { texto = e.target.value; cuantas = POR_PARTE; if (vigente()) dibujar(); }, 200); });
+  $$('[data-por-pagar]').forEach((b) => b.addEventListener('click', () => { soloDeuda = !!b.dataset.porPagar; cuantas = POR_PARTE; dibujar(); }));
+  await cargar();
+}
+
+/** Vuelve a Compras en la pestana indicada. */
+function irACompras(pestana) {
+  abrirCon = pestana;
+  location.hash = '#compras';
+}
+
+/** Formulario de compra: registrar lo que llego o guardar un pedido que viene en camino. */
+async function nuevaCompra() {
   const [todosLosProductos, numero, deRevista] = await Promise.all([
     api('/api/productos?soloActivos=true'), api('/api/consecutivos/C'), api('/api/productos/revista')]);
   // Los sets no se compran: se compran los productos que incluyen.
@@ -1297,10 +1584,12 @@ async function compras() {
   compraParaCorregir = null;
   const transito = base ? null : transitoParaRecibir;
   transitoParaRecibir = null;
+  const porArmar = base || transito ? null : pedidoPorArmar; // lo escogido en «Por pedir»
+  pedidoPorArmar = null;
   const faltantes = transito ? transito.items.filter((i) => !sePuede(i)) : [];
   vista().innerHTML = `
     <header class="cabecera">
-      <div><div class="titulo-numero"><h1>Registrar compra</h1><span class="etiqueta numero">${numero.numero}</span></div><p class="sub">La mercancía entra al inventario al registrarla</p></div>
+      <div><div class="titulo-numero"><h1>${porArmar ? 'Armar pedido' : transito ? 'Recibir pedido' : 'Registrar compra'}</h1>${porArmar ? '' : `<span class="etiqueta numero">${numero.numero}</span>`}</div><p class="sub"><a href="#compras">Compras</a> · ${porArmar ? 'Revisa las cantidades y guárdalo: quedará en camino' : 'La mercancía entra al inventario al registrarla'}</p></div>
       <div class="acciones">
         <button type="button" id="bajar-productos">Lista de productos</button>
         <button type="button" id="bajar-plantilla">${icono('archivo', 18)}Descargar plantilla</button>
@@ -1313,24 +1602,24 @@ async function compras() {
         ${comprables.length ? '' : '<div class="aviso-caja">Primero crea tus productos en <a href="#inventario">Inventario</a>; luego registra aquí lo que llega.</div>'}
         ${base ? `<div class="aviso-caja">La compra ${base.numero} quedó anulada. Corrige lo que estaba mal y registra: quedará como compra nueva.
           ${base.pagado ? ` Ya le habías pagado ${cop(base.pagado)} al proveedor; ese valor aparece como pagado.` : ''}</div>` : ''}
-        ${transito ? `<div class="aviso-caja">Estás recibiendo el pedido en tránsito <strong>${transito.numero}</strong>${transito.proveedor ? ' de ' + esc(transito.proveedor) : ''}.
+        ${transito ? `<div class="aviso-caja">Estás recibiendo el pedido <strong>${transito.numero}</strong>${transito.proveedor ? ' de ' + esc(transito.proveedor) : ''}.
           Ajusta las cantidades a lo que <strong>realmente llegó</strong>, completa el pago y pulsa «Registrar compra»: en ese momento entra al inventario.
           ${faltantes.length ? `<br><strong>Ojo:</strong> ${faltantes.map((i) => esc(i.productoNombre)).join(', ')} está(n) inactivo(s) y no se cargaron; actívalos en Inventario si llegaron.` : ''}
           <div style="margin-top:8px"><button type="button" class="pequeno" id="cancelar-recibir">No recibir ahora</button></div></div>` : ''}
         <form id="form-compra" class="pila">
           <section class="tarjeta"><h2>Proveedor</h2><div class="campos">
             <label>Fecha <input type="date" name="fecha" value="${base ? base.fecha : hoyISO()}"></label>
-            <label>Proveedor (opcional, texto libre) <input name="proveedor" value="${esc(base?.proveedor ?? transito?.proveedor)}" placeholder="Ej. Distribuidora Andina"></label>
+            <label>Proveedor (opcional, texto libre) <input name="proveedor" value="${esc(base?.proveedor ?? transito?.proveedor ?? porArmar?.proveedor)}" placeholder="Ej. Distribuidora Andina"></label>
           </div></section>
           <section class="tarjeta">
-            <h2>Productos recibidos</h2>
+            <h2>${porArmar ? 'Productos del pedido' : 'Productos recibidos'}</h2>
             <p class="suave" style="margin:-6px 0 12px">Escribe el código de revista o el nombre para agregarlos.</p>
             <div class="buscador">${icono('buscar')}<input id="buscar-compra" type="search" placeholder="Ej. 127109 o labial" aria-label="Buscar y agregar por código de revista o nombre" autocomplete="off"></div>
             <ul class="recientes" id="resultados-compra" hidden></ul>
             <div class="lineas-compra" id="lineas"></div>
             <button type="button" class="contorno" id="agregar-linea" style="margin-top:8px">${icono('mas', 18)}Agregar producto</button>
           </section>
-          <section class="tarjeta" style="display:flex;flex-direction:column;gap:16px">
+          <section class="tarjeta" style="display:${porArmar ? 'none' : 'flex'};flex-direction:column;gap:16px">
             <div><h2>Costos y pago</h2><p class="suave" style="margin:-6px 0 0">El transporte se guarda aparte: no se reparte entre los productos.</p></div>
             <div class="campos">
               <label>Costo adicional <input name="notaCostosAdicionales" value="${esc(base?.notaCostosAdicionales)}" placeholder="Transporte"></label>
@@ -1350,20 +1639,11 @@ async function compras() {
       </div>
       <aside class="lateral-derecho" style="position:static">
         <section class="destacada total-compra">
-          <h2 class="rotulo">Total de la compra</h2><div class="cifra-grande" id="r-total">$0</div>
-          <div class="renglones"><div><span id="r-unidades"></span></div><div><span>Pagado ahora</span><span id="r-pagado">$0</span></div><div><span>Queda debiendo</span><span id="r-saldo">$0</span></div></div>
-          <button class="primario ancho-total" form="form-compra" style="min-height:52px" ${comprables.length ? '' : 'disabled'}>${transito ? 'Registrar compra (ya llegó)' : 'Registrar compra'}</button>
-          <button type="button" class="ancho-total" id="guardar-transito" style="white-space:normal" ${comprables.length ? '' : 'disabled'}>${transito ? 'Guardar cambios (sigue en tránsito)' : 'Guardar en tránsito (aún no llega)'}</button>
-          <p style="font-size:14px;margin:0">«En tránsito» guarda el pedido sin tocar el inventario ni las cuentas. Cuando llegue, lo abres y lo registras.</p>
-        </section>
-        <section class="tarjeta">
-          <h2 style="margin:0 0 8px">En tránsito</h2>
-          <ul class="recientes" id="transitos"></ul>
-        </section>
-        <section class="tarjeta">
-          <div class="fila" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Compras recientes</h2>
-            <label class="check" style="font-size:.85rem"><input type="checkbox" id="solo-pendientes"> Por pagar</label></div>
-          <ul class="recientes" id="recientes"></ul>
+          <h2 class="rotulo">${porArmar ? 'Total del pedido' : 'Total de la compra'}</h2><div class="cifra-grande" id="r-total">$0</div>
+          <div class="renglones"><div><span id="r-unidades"></span></div><div ${porArmar ? 'hidden' : ''}><span>Pagado ahora</span><span id="r-pagado">$0</span></div><div ${porArmar ? 'hidden' : ''}><span>Queda debiendo</span><span id="r-saldo">$0</span></div></div>
+          ${porArmar ? '' : `<button class="primario ancho-total" id="registrar-compra" form="form-compra" style="min-height:52px" ${comprables.length ? '' : 'disabled'}>${transito ? 'Registrar compra (ya llegó)' : 'Registrar compra'}</button>`}
+          <button type="button" class="ancho-total ${porArmar ? 'primario' : ''}" id="guardar-transito" style="white-space:normal;${porArmar ? 'min-height:52px' : ''}" ${comprables.length ? '' : 'disabled'}>${transito ? 'Guardar cambios (sigue en camino)' : porArmar ? 'Guardar pedido (en camino)' : 'Guardar en camino (aún no llega)'}</button>
+          <p style="font-size:14px;margin:0">«En camino» guarda el pedido sin tocar el inventario ni las cuentas. Cuando llegue, lo abres en Compras y lo registras.</p>
         </section>
       </aside>
     </div>`;
@@ -1381,7 +1661,7 @@ async function compras() {
       const p = comprables.find((x) => x.id === Number(l.querySelector('select').value));
       const aviso = l.querySelector('.bajo-precio');
       aviso.hidden = !(costo > 0 && p?.precioActual > 0 && costo >= p.precioActual) || form.actualizarPrecios.checked;
-      if (!aviso.hidden) aviso.innerHTML = `${icono('alerta')}<span>Hoy se vende a ${cop(p.precioActual)}, ${costo > p.precioActual ? 'menos que' : 'lo mismo que'} este costo. Para subirlo al precio sugerido, marca abajo «Actualizar el precio de venta».</span>`;
+      if (!aviso.hidden) aviso.innerHTML = `${icono('alerta')}<span>Hoy se vende a ${cop(p.precioActual)}, ${costo > p.precioActual ? 'menos que' : 'lo mismo que'} este costo. ${porArmar ? 'Cuando lo recibas podrás subirlo al precio sugerido.' : 'Para subirlo al precio sugerido, marca abajo «Actualizar el precio de venta».'}</span>`;
     });
     const unidades = $$('[name=cantidad]', lineas).reduce((s, c) => s + Number(c.value || 0), 0);
     const cuantos = $$('.linea', lineas).length;
@@ -1459,6 +1739,7 @@ async function compras() {
   form.addEventListener('change', refrescar);
   if (base) base.items.filter(sePuede).forEach((i) => agregar(i));
   if (transito) transito.items.filter(sePuede).forEach((i) => agregar(i));
+  if (porArmar) porArmar.items.filter(sePuede).forEach((i) => agregar(i));
   if (!$$('.linea', lineas).length) {
     agregar();
     const vacia = lineas.firstElementChild;
@@ -1468,7 +1749,7 @@ async function compras() {
     }
   }
   refrescar();
-  $('#cancelar-recibir')?.addEventListener('click', () => compras());
+  $('#cancelar-recibir')?.addEventListener('click', () => irACompras('en-camino'));
 
   // Guardar (o actualizar) el pedido en transito: pide llegada estimada y nota; no toca inventario.
   $('#guardar-transito').addEventListener('click', () => {
@@ -1480,7 +1761,7 @@ async function compras() {
     }));
     if (!items.length) return avisar('Agrega al menos un producto', 'error');
     if (items.some((i) => !(i.cantidad >= 1))) return avisar('Revisa las cantidades: deben ser 1 o más', 'error');
-    const m = abrirModal(transito ? 'Actualizar pedido ' + transito.numero : 'Guardar en tránsito', `
+    const m = abrirModal(transito ? 'Actualizar pedido ' + transito.numero : 'Guardar pedido en camino', `
       <form id="form-transito" style="display:flex;flex-direction:column;gap:12px">
         <p>${items.length} producto(s) · ${items.reduce((s, i) => s + i.cantidad, 0)} unidades · ${cop(total())}. No entra al inventario ni se registra pago hasta que lo recibas.</p>
         <label>Llegada estimada (opcional) <input type="date" name="fechaEstimada" value="${transito?.fechaEstimada || ''}"></label>
@@ -1497,54 +1778,12 @@ async function compras() {
           ? await api('/api/compras/transito/' + transito.id, { metodo: 'PUT', datos })
           : await api('/api/compras/transito', { metodo: 'POST', datos });
         cerrarModal();
-        avisar(`Pedido ${t.numero} guardado en tránsito. El inventario no cambió.`);
-        compras();
+        items.forEach((i) => paraPedir.delete(i.productoId));
+        avisar(`Pedido ${t.numero} guardado en camino. El inventario no cambió.`);
+        irACompras('en-camino');
       });
     });
   });
-
-  // Lista de pedidos en transito: ver, recibir o eliminar.
-  const cargarTransitos = () => intentar(async () => {
-    const lista = await api('/api/compras/transito');
-    $('#transitos').innerHTML = lista.map((t) => `<li data-id="${t.id}" tabindex="0">
-      <div class="arriba"><span>${t.numero}${t.proveedor ? ' · ' + esc(t.proveedor) : ''}</span><span>${cop(t.total)}</span></div>
-      <div class="abajo"><span>${t.unidades} und${t.fechaEstimada ? ' · llega ' + fechaCorta(t.fechaEstimada + 'T00:00') : ''}</span>${estadoTransito(t)}</div>
-    </li>`).join('') || '<li class="vacio" style="cursor:default">No hay pedidos en camino.</li>';
-    $$('#transitos li[data-id]').forEach((li) => {
-      const t = lista.find((x) => String(x.id) === li.dataset.id);
-      li.addEventListener('click', () => verTransito(t));
-      li.addEventListener('keydown', (e) => { if (e.key === 'Enter') verTransito(t); });
-    });
-  });
-  const verTransito = (t) => {
-    const m = abrirModal('Pedido en tránsito ' + t.numero, `
-      <p>${t.proveedor ? esc(t.proveedor) + ' · ' : ''}pedido el ${fecha(t.fechaPedido + 'T00:00')}${t.fechaEstimada ? ' · llegada estimada ' + fecha(t.fechaEstimada + 'T00:00') : ''} ${estadoTransito(t)}</p>
-      ${t.nota ? `<p class="suave">${esc(t.nota)}</p>` : ''}
-      <div class="tabla-contenedor"><table><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Costo</th><th class="num">Subtotal</th></tr></thead>
-      <tbody>${t.items.map((i) => `<tr><td>${esc(i.productoNombre)} <span class="suave">· ${esc(i.productoCodigo)}</span>${i.productoActivo ? '' : ' <span class="etiqueta neutra">Inactivo</span>'}${i.descripcion ? `<br><span class="suave">${esc(i.descripcion)}</span>` : ''}</td>
-        <td class="num">${i.cantidad}</td><td class="num">${cop(i.costoUnitario)}</td><td class="num">${cop(i.subtotal)}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><th>Total</th><th class="num">${t.unidades}</th><th></th><th class="num">${cop(t.total)}</th></tr></tfoot></table></div>
-      <p class="suave">Todavía no está en el inventario ni cuenta como deuda con el proveedor.</p>
-      <div class="modal-pie"><button class="peligro" id="eliminar-transito">Eliminar pedido</button>
-        <button class="primario" id="recibir-transito">Recibir mercancía</button></div>`, { grande: true });
-    $('#recibir-transito', m).addEventListener('click', () => {
-      const llenas = $$('.linea', lineas).filter((l) => l.querySelector('[name=cantidad]').value).length;
-      if (!transito && llenas > 1 && !confirm('El formulario tiene productos sin registrar. ¿Reemplazarlos por los de este pedido?')) return;
-      cerrarModal();
-      transitoParaRecibir = t;
-      compras();
-    });
-    $('#eliminar-transito', m).addEventListener('click', () => {
-      if (!confirm(`¿Eliminar el pedido ${t.numero}? Úsalo si se canceló. No afecta el inventario.`)) return;
-      intentar(async () => {
-        await api('/api/compras/transito/' + t.id, { metodo: 'DELETE' });
-        cerrarModal();
-        avisar(`Pedido ${t.numero} eliminado`);
-        if (transito && transito.id === t.id) compras(); else cargarTransitos();
-      });
-    });
-  };
-  cargarTransitos();
 
   $('#bajar-plantilla').addEventListener('click', () => descargarArchivo('/api/compras/plantilla', 'plantilla-compra.xlsx'));
   $('#bajar-productos').addEventListener('click', () => descargarArchivo('/api/compras/productos-excel', 'lista-de-productos.xlsx'));
@@ -1601,23 +1840,11 @@ async function compras() {
       avisar(base ? `Compra corregida: ahora es la ${c.numero} (la ${base.numero} quedó anulada).`
         : transito ? `Pedido ${transito.numero} recibido: compra ${c.numero} registrada. Inventario actualizado.`
         : `Compra ${c.numero} registrada. Inventario actualizado.`);
-      compras();
+      items.forEach((i) => paraPedir.delete(i.productoId));
+      irACompras('recibidas');
     });
   });
 
-  const cargarRecientes = () => intentar(async () => {
-    const lista = (await api('/api/compras?pendientes=' + $('#solo-pendientes').checked)).slice(0, 30);
-    $('#recientes').innerHTML = lista.map((c) => `<li data-id="${c.id}" tabindex="0">
-      <div class="arriba"><span>${c.numero}${c.proveedor ? ' · ' + esc(c.proveedor) : ''}</span><span>${cop(c.total)}</span></div>
-      <div class="abajo"><span>${fechaCorta(c.fecha + 'T00:00')}${c.saldo ? ' · saldo ' + cop(c.saldo) : ''}${c.saldo && c.fechaVencimiento ? ' · vence ' + fechaCorta(c.fechaVencimiento + 'T00:00') : ''}</span>${estadoCompra(c)}</div>
-    </li>`).join('') || '<li class="vacio" style="cursor:default">No hay compras.</li>';
-    $$('#recientes li[data-id]').forEach((li) => {
-      li.addEventListener('click', () => verCompra(li.dataset.id, cargarRecientes));
-      li.addEventListener('keydown', (e) => { if (e.key === 'Enter') verCompra(li.dataset.id, cargarRecientes); });
-    });
-  });
-  $('#solo-pendientes').addEventListener('change', cargarRecientes);
-  cargarRecientes();
 }
 
 async function verCompra(id, recargar) {
@@ -1666,7 +1893,7 @@ async function anularCompra(c, recargar, corregir) {
     const anulada = await api(`/api/compras/${c.id}/anular`, { metodo: 'POST', datos: { motivo } });
     if (corregir) {
       compraParaCorregir = anulada;
-      if (location.hash === '#compras') compras(); else location.hash = 'compras';
+      if (location.hash === '#nueva-compra') nuevaCompra(); else location.hash = '#nueva-compra';
     } else {
       avisar(`Compra ${c.numero} anulada`);
       recargar();

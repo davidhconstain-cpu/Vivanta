@@ -20,11 +20,13 @@ import com.vivanet.beautystock.dto.Dtos.ProductoCatalogoDto;
 import com.vivanet.beautystock.dto.Dtos.ProductoDelSetDto;
 import com.vivanet.beautystock.dto.Dtos.ProductoDto;
 import com.vivanet.beautystock.entity.Compra;
+import com.vivanet.beautystock.entity.CompraTransito;
 import com.vivanet.beautystock.entity.Configuracion;
 import com.vivanet.beautystock.entity.EstadoPedido;
 import com.vivanet.beautystock.entity.EstadoVenta;
 import com.vivanet.beautystock.entity.Venta;
 import com.vivanet.beautystock.repository.CompraRepository;
+import com.vivanet.beautystock.repository.CompraTransitoRepository;
 import com.vivanet.beautystock.repository.PedidoRepository;
 import com.vivanet.beautystock.repository.VentaRepository;
 import com.vivanet.beautystock.service.InventarioService.Existencias;
@@ -35,6 +37,7 @@ public class PanelService {
 
     private final VentaRepository ventas;
     private final CompraRepository compras;
+    private final CompraTransitoRepository transitos;
     private final PedidoRepository pedidos;
     private final InventarioService inventario;
     private final ProductoService productos;
@@ -45,7 +48,8 @@ public class PanelService {
 
     public PanelService(VentaRepository ventas, CompraRepository compras, PedidoRepository pedidos,
             InventarioService inventario, ProductoService productos, ConfiguracionService configuracion,
-            ContenidoCatalogoService contenido, GastoService gastos) {
+            ContenidoCatalogoService contenido, GastoService gastos, CompraTransitoRepository transitos) {
+        this.transitos = transitos;
         this.contenido = contenido;
         this.gastos = gastos;
         this.ventas = ventas;
@@ -115,6 +119,17 @@ public class PanelService {
             agregarVencimiento(alertas, c.getFechaVencimiento(), hoy, "Pago a proveedor " + c.getNumero(),
                     "Saldo " + Pesos.formato(c.getSaldo()) + (c.getProveedor() != null ? " · " + c.getProveedor() : ""),
                     "compras");
+        }
+        for (CompraTransito t : transitos.enOrden()) {
+            if (t.getFechaEstimada() != null && !t.getFechaEstimada().isAfter(hoy)) {
+                boolean esHoy = t.getFechaEstimada().isEqual(hoy);
+                String quien = CompraTransitoService.numero(t.getId())
+                        + (t.getProveedor() != null ? " · " + t.getProveedor() : "");
+                alertas.add(new AlertaDto("transito", esHoy ? "Hoy llega un pedido" : "Pedido retrasado",
+                        quien + (esHoy ? "" : " · debía llegar el " + t.getFechaEstimada()
+                                .format(DateTimeFormatter.ofPattern("d 'de' MMMM", Locale.of("es", "CO")))),
+                        esHoy ? "Hoy" : "Retrasado", "compras"));
+            }
         }
         for (GastoDto g : gastosPendientes) {
             agregarVencimiento(alertas, g.fecha(), hoy, "Gasto: " + g.concepto(),
