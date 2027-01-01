@@ -19,6 +19,7 @@ import com.vivanet.beautystock.dto.Dtos.PanelDto;
 import com.vivanet.beautystock.dto.Dtos.ProductoCatalogoDto;
 import com.vivanet.beautystock.dto.Dtos.ProductoDelSetDto;
 import com.vivanet.beautystock.dto.Dtos.ProductoDto;
+import com.vivanet.beautystock.dto.Dtos.VencimientoDto;
 import com.vivanet.beautystock.entity.Compra;
 import com.vivanet.beautystock.entity.CompraTransito;
 import com.vivanet.beautystock.entity.Configuracion;
@@ -34,6 +35,9 @@ import com.vivanet.beautystock.service.InventarioService.Existencias;
 /** Resumen del panel principal y datos del catalogo publico. */
 @Service
 public class PanelService {
+
+    /** Con cuantos dias se avisa que un producto de la tienda esta por vencerse. */
+    private static final int DIAS_ANTES_DE_VENCER = 60;
 
     private final VentaRepository ventas;
     private final CompraRepository compras;
@@ -131,6 +135,7 @@ public class PanelService {
                         esHoy ? "Hoy" : "Retrasado", "compras"));
             }
         }
+        agregarVencimientosDeProductos(alertas, hoy);
         for (GastoDto g : gastosPendientes) {
             agregarVencimiento(alertas, g.fecha(), hoy, "Gasto: " + g.concepto(),
                     Pesos.formato(g.valor()) + " · márcalo como pagado", "gastos");
@@ -210,6 +215,28 @@ public class PanelService {
                                         imagenes.getOrDefault(c.productoId(), List.of()).stream().findFirst().orElse(null)))
                                 .toList()))
                 .toList();
+    }
+
+    /** Productos de la tienda vencidos o por vencerse: una alerta para cada grupo. */
+    private void agregarVencimientosDeProductos(List<AlertaDto> alertas, LocalDate hoy) {
+        List<VencimientoDto> lotes = inventario.vencimientos();
+        List<String> vencidos = lotes.stream().filter(l -> l.vence().isBefore(hoy))
+                .map(VencimientoDto::productoNombre).distinct().toList();
+        List<String> pronto = lotes.stream()
+                .filter(l -> !l.vence().isBefore(hoy) && !l.vence().isAfter(hoy.plusDays(DIAS_ANTES_DE_VENCER)))
+                .map(VencimientoDto::productoNombre).distinct().toList();
+        if (!vencidos.isEmpty()) {
+            alertas.add(new AlertaDto("lote-vencido", vencidos.size() == 1 ? "1 producto vencido"
+                    : vencidos.size() + " productos vencidos", primeros(vencidos), "Vencido", "inventario"));
+        }
+        if (!pronto.isEmpty()) {
+            alertas.add(new AlertaDto("lote-por-vencer", pronto.size() == 1 ? "1 producto se vence pronto"
+                    : pronto.size() + " productos se vencen pronto", primeros(pronto), "Por vencer", "inventario"));
+        }
+    }
+
+    private static String primeros(List<String> nombres) {
+        return String.join(", ", nombres.subList(0, Math.min(3, nombres.size()))) + (nombres.size() > 3 ? "…" : "");
     }
 
     /** Aviso tres dias antes del vencimiento y cuando ya esta vencido. */

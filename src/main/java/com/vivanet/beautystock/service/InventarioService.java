@@ -1,5 +1,6 @@
 package com.vivanet.beautystock.service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -9,8 +10,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.vivanet.beautystock.dto.Dtos.AjusteRequest;
+import com.vivanet.beautystock.dto.Dtos.ConteoDto;
+import com.vivanet.beautystock.dto.Dtos.ConteoItemRequest;
+import com.vivanet.beautystock.dto.Dtos.ConteoRequest;
 import com.vivanet.beautystock.dto.Dtos.LoteDto;
 import com.vivanet.beautystock.dto.Dtos.MovimientoDto;
+import com.vivanet.beautystock.dto.Dtos.VencimientoDto;
 import com.vivanet.beautystock.entity.ComboItem;
 import com.vivanet.beautystock.entity.Lote;
 import com.vivanet.beautystock.entity.MovimientoInventario;
@@ -48,9 +53,12 @@ public class InventarioService {
     private final PedidoRepository pedidos;
     private final ProductoRepository productos;
     private final ComboItemRepository combos;
+    private final ConsecutivoService consecutivos;
 
     public InventarioService(LoteRepository lotes, MovimientoInventarioRepository movimientos,
-            PedidoRepository pedidos, ProductoRepository productos, ComboItemRepository combos) {
+            PedidoRepository pedidos, ProductoRepository productos, ComboItemRepository combos,
+            ConsecutivoService consecutivos) {
+        this.consecutivos = consecutivos;
         this.lotes = lotes;
         this.movimientos = movimientos;
         this.pedidos = pedidos;
@@ -167,30 +175,103 @@ public class InventarioService {
         movimientos.save(new MovimientoInventario(producto, tipo, cantidad, referencia, motivo));
     }
 
-    /** Ajuste manual: cantidad positiva suma unidades (al costo vigente), negativa las retira por PEPS. */
+    /** Ajuste manual: cantidad positiva suma unidades (al costo vigente), negativa las retira por PEPS o del lote indicado. */
     @Transactional
     public void ajustar(AjusteRequest ajuste) {
         if (ajuste.cantidad() == 0) {
             throw new NegocioException("La cantidad del ajuste no puede ser cero.");
         }
-        Producto producto = productos.findById(ajuste.productoId())
+        if (ajuste.motivo() == null || ajuste.motivo().isBlank()) {
+            throw new NegocioException("Escribe el motivo del ajuste.");
+        }
+        Producto producto = paraAjustar(ajuste.productoId());
+        String motivo = ajuste.motivo().trim();
+        if (ajuste.cantidad() > 0) {
+            entrada(producto, ajuste.cantidad(), producto.getCosto(), TipoMovimiento.AJUSTE_ENTRADA, null, motivo);
+        } else if (ajuste.loteId() != null) {
+            salidaDeLote(producto, ajuste.loteId(), -ajuste.cantidad(), motivo);
+        } else {
+            salidaPeps(producto, -ajuste.cantidad(), TipoMovimiento.AJUSTE_SALIDA, null, motivo, false);
+        }
+    }
+
+    private Producto paraAjustar(Long productoId) {
+        Producto producto = productos.findById(productoId)
                 .orElseThrow(() -> new NegocioException("Producto no encontrado."));
         if (producto.isCombo()) {
             throw new NegocioException("Un set no tiene existencias propias: ajusta los productos que incluye.");
         }
-        String motivo = ajuste.motivo() == null || ajuste.motivo().isBlank() ? null : ajuste.motivo().trim();
-        if (ajuste.cantidad() > 0) {
-            entrada(producto, ajuste.cantidad(), producto.getCosto(), TipoMovimiento.AJUSTE_ENTRADA, null, motivo);
-        } else {
-            salidaPeps(producto, -ajuste.cantidad(), TipoMovimiento.AJUSTE_SALIDA, null, motivo, false);
+        return producto;
+    }
+
+    /** Saca unidades de un lote puntual, por ejemplo del que se vencio. */
+    private void salidaDeLote(Producto producto, Long loteId, int cantidad, String motivo) {
+        Lote lote = lotes.paraCambiar(loteId).filter(l -> l.getProducto().getId().equals(producto.getId()))
+                .orElseThrow(() -> new NegocioException("Ese lote no es de " + producto.getNombre() + "."));
+        if (cantidad > lote.getCantidadDisponible()) {
+            throw new NegocioException("En ese lote solo quedan " + lote.getCantidadDisponible() + " unidades.");
         }
+        lote.setCantidadDisponible(lote.getCantidadDisponible() - cantidad);
+        movimientos.save(new MovimientoInventario(producto, TipoMovimiento.AJUSTE_SALIDA, -cantidad, null, motivo));
+    }
+
+    /**
+     * Conteo fisico: corrige cada producto a lo que se conto y deja un solo numero (CF-0001) para todos.
+     * Si las existencias cambiaron despues de contar (una venta, otra persona), no corrige nada:
+     * la diferencia ya no seria la real.
+     */
+    @Transactional
+    public ConteoDto contar(ConteoRequest conteo) {
+        String numero = consecutivos.siguiente("CF");
+        String motivo = "Conteo físico" + (conteo.nota() == null || conteo.nota().isBlank() ? "" : ": " + conteo.nota().trim());
+        List<String> cambiaron = new ArrayList<>();
+        int corregidos = 0;
+        int faltaron = 0;
+        int sobraron = 0;
+        for (ConteoItemRequest item : conteo.items()) {
+            Producto producto = paraAjustar(item.productoId());
+            long actual = lotes.disponiblesPeps(producto.getId()).stream().mapToLong(Lote::getCantidadDisponible).sum();
+            if (actual != item.sistema()) {
+                cambiaron.add(producto.getNombre());
+                continue;
+            }
+            int diferencia = (int) (item.contado() - actual);
+            if (diferencia > 0) {
+                entrada(producto, diferencia, producto.getCosto(), TipoMovimiento.AJUSTE_ENTRADA, numero, motivo);
+                sobraron += diferencia;
+            } else if (diferencia < 0) {
+                salidaPeps(producto, -diferencia, TipoMovimiento.AJUSTE_SALIDA, numero, motivo, false);
+                faltaron -= diferencia;
+            }
+            corregidos += diferencia != 0 ? 1 : 0;
+        }
+        if (!cambiaron.isEmpty()) {
+            throw new NegocioException("No se corrigió nada: las existencias cambiaron mientras contabas. Vuelve a contar: "
+                    + String.join(", ", cambiaron.subList(0, Math.min(5, cambiaron.size())))
+                    + (cambiaron.size() > 5 ? " y " + (cambiaron.size() - 5) + " más" : "") + ".");
+        }
+        return new ConteoDto(numero, corregidos, faltaron, sobraron);
+    }
+
+    @Transactional
+    public void cambiarVencimiento(Long loteId, LocalDate vence) {
+        lotes.paraCambiar(loteId).orElseThrow(() -> new NegocioException("Lote no encontrado.")).setVence(vence);
+    }
+
+    /** Lo que queda en la tienda con fecha de vencimiento, del que vence primero al ultimo. */
+    @Transactional(readOnly = true)
+    public List<VencimientoDto> vencimientos() {
+        return lotes.conVencimiento().stream()
+                .map(l -> new VencimientoDto(l.getId(), l.getProducto().getId(), l.getProducto().getNombre(),
+                        l.getCantidadDisponible(), l.getVence()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<LoteDto> lotesDe(Long productoId) {
         return lotes.findByProductoIdOrderByFechaDescIdDesc(productoId).stream()
                 .map(l -> new LoteDto(l.getId(), l.getFecha(), l.getOrigen(), l.getCantidadInicial(),
-                        l.getCantidadDisponible(), l.getCostoUnitario()))
+                        l.getCantidadDisponible(), l.getCostoUnitario(), l.getVence()))
                 .toList();
     }
 

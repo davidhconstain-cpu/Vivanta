@@ -104,7 +104,27 @@ public final class Dtos {
     // ---------- Inventario ----------
 
     public record LoteDto(Long id, LocalDateTime fecha, String origen, int cantidadInicial,
-            int cantidadDisponible, long costoUnitario) {
+            int cantidadDisponible, long costoUnitario, LocalDate vence) {
+    }
+
+    /** Unidades que quedan de un lote con fecha de vencimiento. */
+    public record VencimientoDto(Long loteId, Long productoId, String productoNombre, int cantidad, LocalDate vence) {
+    }
+
+    /** Fecha de vencimiento de un lote; vacia para quitarla. */
+    public record VencimientoRequest(LocalDate vence) {
+    }
+
+    /** Lo contado en la tienda y lo que decia el sistema en ese momento. */
+    public record ConteoItemRequest(@NotNull Long productoId, @Min(0) @Max(100000) int contado, @Min(0) long sistema) {
+    }
+
+    public record ConteoRequest(@NotEmpty @Size(max = 3000) List<@Valid ConteoItemRequest> items,
+            @Size(max = 150) String nota) {
+    }
+
+    /** Resultado del conteo: productos corregidos y unidades que faltaron o sobraron. */
+    public record ConteoDto(String numero, int corregidos, int faltaron, int sobraron) {
     }
 
     public record MovimientoDto(Long id, LocalDateTime fecha, Long productoId, String productoCodigo,
@@ -125,12 +145,16 @@ public final class Dtos {
             List<KardexFilaDto> filas) {
     }
 
-    public record AjusteRequest(@NotNull Long productoId, int cantidad, String motivo) {
+    public record AjusteRequest(@NotNull Long productoId, int cantidad,
+            @NotBlank(message = "Escribe el motivo del ajuste.") @Size(max = 200) String motivo,
+            /** Solo en salidas: lote del que se saca. Vacio = el mas antiguo primero. */
+            Long loteId) {
     }
 
     // ---------- Compras ----------
 
-    public record CompraItemRequest(@NotNull Long productoId, @Min(1) int cantidad, @Min(0) long costoUnitario) {
+    public record CompraItemRequest(@NotNull Long productoId, @Min(1) int cantidad, @Min(0) long costoUnitario,
+            LocalDate vence) {
     }
 
     public record CompraRequest(
@@ -150,7 +174,7 @@ public final class Dtos {
     }
 
     public record CompraItemDto(Long productoId, String productoCodigo, String productoNombre,
-            int cantidad, long costoUnitario, long subtotal) {
+            int cantidad, long costoUnitario, long subtotal, LocalDate vence) {
     }
 
     public record PagoDto(Long id, String numero, LocalDateTime fecha, long valor, MetodoPago metodo,

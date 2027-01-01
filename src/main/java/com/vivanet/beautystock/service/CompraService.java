@@ -67,12 +67,13 @@ public class CompraService {
                         + " es un set: registra la entrada de los productos que incluye.");
             }
             CompraItem item = new CompraItem(compra, producto, itemDatos.cantidad(), itemDatos.costoUnitario());
+            item.setVence(itemDatos.vence());
             compra.getItems().add(item);
             total += item.getSubtotal();
 
             // Cada linea de la compra es un lote nuevo con su propio costo.
             inventario.entrada(producto, itemDatos.cantidad(), itemDatos.costoUnitario(), TipoMovimiento.COMPRA,
-                    compra.getNumero(), null);
+                    compra.getNumero(), null).setVence(itemDatos.vence());
 
             // Antes de cambiar el costo: sin costo es como se reconoce que nunca se ha comprado.
             productos.activarPorCompra(producto, itemDatos.costoUnitario());
@@ -169,7 +170,8 @@ public class CompraService {
     private CompraDto aDto(Compra c) {
         List<CompraItemDto> items = c.getItems().stream()
                 .map(i -> new CompraItemDto(i.getProducto().getId(), i.getProducto().getCodigo(),
-                        i.getProducto().getNombre(), i.getCantidad(), i.getCostoUnitario(), i.getSubtotal()))
+                        i.getProducto().getNombre(), i.getCantidad(), i.getCostoUnitario(), i.getSubtotal(),
+                        i.getVence()))
                 .toList();
         List<PagoDto> pagos = c.getPagos().stream()
                 .map(p -> new PagoDto(p.getId(), p.getNumero(), p.getFecha(), p.getValor(), p.getMetodo(),

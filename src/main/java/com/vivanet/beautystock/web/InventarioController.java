@@ -12,12 +12,17 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.vivanet.beautystock.dto.Dtos.AjusteRequest;
+import com.vivanet.beautystock.dto.Dtos.ConteoDto;
+import com.vivanet.beautystock.dto.Dtos.ConteoRequest;
+import com.vivanet.beautystock.dto.Dtos.VencimientoDto;
+import com.vivanet.beautystock.dto.Dtos.VencimientoRequest;
 import com.vivanet.beautystock.dto.Dtos.KardexDto;
 import com.vivanet.beautystock.dto.Dtos.LoteDto;
 import com.vivanet.beautystock.dto.Dtos.MovimientoDto;
@@ -70,6 +75,22 @@ public class InventarioController {
     @PostMapping("/ajustes")
     public ResponseEntity<Void> ajustar(@Valid @RequestBody AjusteRequest ajuste) {
         servicio.ajustar(ajuste);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/conteo")
+    public ConteoDto contar(@Valid @RequestBody ConteoRequest conteo) {
+        return servicio.contar(conteo);
+    }
+
+    @GetMapping("/vencimientos")
+    public List<VencimientoDto> vencimientos() {
+        return servicio.vencimientos();
+    }
+
+    @PutMapping("/lotes/{loteId}/vencimiento")
+    public ResponseEntity<Void> cambiarVencimiento(@PathVariable Long loteId, @RequestBody VencimientoRequest datos) {
+        servicio.cambiarVencimiento(loteId, datos.vence());
         return ResponseEntity.noContent().build();
     }
 }

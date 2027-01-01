@@ -1,5 +1,6 @@
 package com.vivanet.beautystock.entity;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Entity;
@@ -32,6 +33,9 @@ public class Lote {
     /** De donde vino el lote, por ejemplo "Compra C-0001" o "Ajuste". */
     private String origen;
 
+    /** Fecha de vencimiento (opcional). */
+    private LocalDate vence;
+
     protected Lote() {
     }
 
@@ -51,4 +55,6 @@ public class Lote {
     public void setCantidadDisponible(int cantidadDisponible) { this.cantidadDisponible = cantidadDisponible; }
     public long getCostoUnitario() { return costoUnitario; }
     public String getOrigen() { return origen; }
+    public LocalDate getVence() { return vence; }
+    public void setVence(LocalDate vence) { this.vence = vence; }
 }

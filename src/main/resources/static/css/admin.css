@@ -439,3 +439,17 @@ details.numeros summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .lineas-compra select:disabled { opacity: 1; color: var(--texto); background: var(--superficie-2); }
 .faltaron { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 12px; background: var(--superficie); }
 .faltaron[hidden] { display: none; }
+
+/* ---------- Vencimiento y conteo fisico ---------- */
+.lineas-compra .vence { grid-column: 1 / -1; }
+.lineas-compra .vence label { max-width: 220px; }
+.lineas-compra .vence [hidden] { display: none; }
+.conteo { list-style: none; margin: 0; padding: 4px 20px; }
+.conteo li { display: grid; grid-template-columns: 48px minmax(0, 1fr) 96px; gap: 14px; align-items: center; padding: 12px 0; }
+.conteo li + li { border-top: 1px solid var(--linea); }
+.conteo li div > * { display: block; }
+.conteo li div > span { font-size: 14px; color: var(--texto-suave); }
+.conteo .resultado:empty { display: none; }
+.conteo .resultado .etiqueta { display: inline-block; margin-top: 4px; }
+.conteo input { text-align: center; font-weight: 600; }
+@media (max-width: 900px) { .conteo { padding: 4px 14px; } .conteo li { grid-template-columns: 44px minmax(0, 1fr) 76px; gap: 10px; } }

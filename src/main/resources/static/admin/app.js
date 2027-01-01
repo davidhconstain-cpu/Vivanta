@@ -389,12 +389,13 @@ function cambiarTema() {
 const ALERTA_ESTILO = {
   stock: ['caja', '', 'Pedir'], agotado: ['caja', 'rosa', 'Pedir'], transito: ['camion', 'rosa', 'Ver'], 'por-vencer': ['reloj', '', 'Ver'],
   vencido: ['reloj', 'rosa', 'Ver'], pedido: ['chat', '', 'Ver pedidos'], 'pedido-demorado': ['reloj', 'rosa', 'Ver pedidos'], perdida: ['alerta', 'rosa', 'Revisar'],
+  'lote-vencido': ['reloj', 'rosa', 'Ver'], 'lote-por-vencer': ['reloj', '', 'Ver'],
 };
 
 /** Junta las alertas repetidas (decenas de agotados) en una sola linea, para que lo urgente quede a la vista. */
 function agruparAlertas(alertas) {
   const urgentes = alertas.filter((a) => !['agotado', 'stock', 'oferta'].includes(a.tipo))
-    .map((a) => a.vista === 'compras' ? { ...a, filtro: a.tipo === 'transito' ? 'en-camino' : 'por-pagar' } : a);
+    .map((a) => a.tipo.startsWith('lote-') ? { ...a, filtro: 'vencen' } : a.vista === 'compras' ? { ...a, filtro: a.tipo === 'transito' ? 'en-camino' : 'por-pagar' } : a);
   const juntar = (tipo, titulo, explicacion) => {
     const lista = alertas.filter((a) => a.tipo === tipo);
     return lista.length ? [{ tipo, vista: 'compras', filtro: 'por-pedir', titulo: titulo(lista.length),
@@ -600,14 +601,14 @@ async function inventario({ conservar = false } = {}) {
         <a class="boton primario" href="#nueva-compra">Registrar compra</a>
       </div>
     </header>
-    <div class="pestanas" role="tablist"><button class="activo" data-pestana="productos">Productos</button><button data-pestana="trazabilidad">Trazabilidad</button><button data-pestana="movimientos">Movimientos</button><button data-pestana="perla">Perla (bisutería)</button></div>
+    <div class="pestanas" role="tablist"><button class="activo" data-pestana="productos">Productos</button><button data-pestana="conteo">Conteo</button><button data-pestana="trazabilidad">Trazabilidad</button><button data-pestana="movimientos">Movimientos</button><button data-pestana="perla">Perla (bisutería)</button></div>
     <div id="contenido-inventario" style="display:flex;flex-direction:column;gap:20px"></div>`;
   $('#btn-nuevo').addEventListener('click', () => formularioProducto(null, inventario));
   $('#btn-nuevo-set').addEventListener('click', () => intentar(() => formularioSet(null, inventario)));
   $('#btn-categorias').addEventListener('click', () => gestionarCategorias(inventario));
   $$('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
     $$('[data-pestana]').forEach((x) => x.classList.toggle('activo', x === b));
-    intentar({ productos: listaProductos, trazabilidad: () => trazabilidad(), movimientos, perla: productosPerla }[b.dataset.pestana]);
+    intentar({ productos: listaProductos, conteo: conteoFisico, trazabilidad: () => trazabilidad(), movimientos, perla: productosPerla }[b.dataset.pestana]);
   }));
   await listaProductos();
   if (altura) window.scrollTo(0, altura);
@@ -695,16 +696,20 @@ async function productosPerla() {
 }
 
 async function listaProductos() {
-  const [todos, transitos] = await Promise.all([api('/api/productos'), api('/api/compras/transito')]);
+  const [todos, transitos, vencimientos] = await Promise.all([api('/api/productos'), api('/api/compras/transito'), api('/api/inventario/vencimientos')]);
   const camino = unidadesEnCamino(transitos);
+  const vence = new Map(); // lo primero que se vence de cada producto
+  vencimientos.forEach((l) => { if (!vence.has(l.productoId)) vence.set(l.productoId, l.vence); });
+  todos.forEach((p) => { p.vence = vence.get(p.id) || null; });
   todos.forEach((p) => { p.enCamino = camino.get(p.id) || 0; });
   const estado = listaInventario;
   const FILTROS = {
     activos: (p) => p.activo, bajo: (p) => p.activo && p.stockBajo && p.existencias > 0, agotados: (p) => p.activo && !p.combo && p.existencias === 0,
     perdida: bajoCosto, sets: (p) => p.activo && p.combo, inactivos: (p) => !p.activo && !porActivar(p), revista: porActivar,
+    vencen: (p) => p.vence && diasPara(p.vence) <= DIAS_POR_VENCER,
   };
   const cuantos = (f) => todos.filter(FILTROS[f]).length;
-  if (estado.filtro === 'perdida' && !cuantos('perdida')) estado.filtro = 'activos';
+  if (['perdida', 'vencen'].includes(estado.filtro) && !cuantos(estado.filtro)) estado.filtro = 'activos';
   const ficha = (f, texto) => `<button type="button" class="chip" data-filtro="${f}" aria-pressed="false">${texto} <span>${cuantos(f)}</span></button>`;
   const activos = todos.filter((p) => p.activo);
   $('#sub-inventario').textContent = `${activos.reduce((s, p) => s + (p.combo ? 0 : p.existencias), 0).toLocaleString('es-CO')} unidades en ${activos.length} productos activos`;
@@ -714,17 +719,18 @@ async function listaProductos() {
       <select id="filtro-categoria" aria-label="Categoría" style="flex:0 1 220px"><option value="">Todas las categorías</option>${categoriasCache.map((c) => `<option value="${c.id}" ${String(c.id) === estado.categoria ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>
       <select id="mas-vistas" aria-label="Qué productos ver" style="flex:0 1 200px"><option value="activos">Activos</option><option value="sets">Sets (${cuantos('sets')})</option><option value="inactivos">Desactivados (${cuantos('inactivos')})</option>${cuantos('revista') ? `<option value="revista">De revista (${cuantos('revista')})</option>` : ''}</select>
     </div>
-    <div class="chips" role="group" aria-label="Filtrar por estado">${ficha('activos', 'Todos')}${ficha('bajo', 'Stock bajo')}${ficha('agotados', 'Agotados')}${cuantos('perdida') ? ficha('perdida', 'Revisar precio') : ''}</div>
+    <div class="chips" role="group" aria-label="Filtrar por estado">${ficha('activos', 'Todos')}${ficha('bajo', 'Stock bajo')}${ficha('agotados', 'Agotados')}${cuantos('vencen') ? ficha('vencen', 'Por vencer') : ''}${cuantos('perdida') ? ficha('perdida', 'Revisar precio') : ''}</div>
     <div class="con-ficha"><section id="tabla-productos"></section><aside class="ficha" id="ficha" aria-label="Ficha del producto"></aside></div>`;
 
   const ganancia = (p) => !p.costo ? '—' : `<span class="${p.precioActual <= p.costo ? 'texto-perdida' : ''}">${cop(p.precioActual - p.costo)}</span>`;
   const stock = (p) => {
-    if (!p.activo) return estadoProducto(p);
+    const fechaVence = p.vence && diasPara(p.vence) <= DIAS_POR_VENCER ? `<br><small>${textoVence(p.vence)}</small>` : '';
+    if (!p.activo) return estadoProducto(p) + fechaVence;
     const reservado = p.reservado ? ` <span class="suave" title="Reservadas por pedidos">(${p.reservado} res.)</span>` : '';
     if (p.combo) return `<span title="Sets que se pueden armar con lo que hay">${p.disponible} set(s)</span>${reservado}`;
     const viene = p.enCamino ? `<br><small class="suave">vienen ${p.enCamino}</small>` : '';
     if (p.existencias === 0) return '<span class="etiqueta agotado">Agotado</span>' + viene;
-    return (p.stockBajo ? `<span class="etiqueta bajo">Quedan ${p.existencias}</span>` : p.existencias) + reservado + viene;
+    return (p.stockBajo ? `<span class="etiqueta bajo">Quedan ${p.existencias}</span>` : p.existencias) + reservado + viene + fechaVence;
   };
   const abrir = (id) => {
     estado.elegido = id;
@@ -809,6 +815,33 @@ function avisoPerdida(p) {
     ${puede ? `<button type="button" class="primario" data-accion="sugerido">Cambiar a ${cop(p.precioSugerido)}</button>` : ''}</div>`;
 }
 
+/** Con cuantos dias se avisa que un producto se vence (igual que en el servidor). */
+const DIAS_POR_VENCER = 60;
+const diasPara = (dia) => diasEntre(hoyISO(), dia) - 1;
+const textoVence = (dia) => diasPara(dia) < 0 ? `<span class="texto-perdida">venció el ${fechaTexto(dia)}</span>`
+  : `<span class="${diasPara(dia) <= DIAS_POR_VENCER ? 'texto-aviso' : ''}">vence el ${fechaTexto(dia)}</span>`;
+
+/** Poner, cambiar o quitar la fecha de vencimiento de un lote. */
+function cambiarVencimiento(p, lote, recargar) {
+  const m = abrirModal('Vencimiento · ' + esc(p.nombre), `
+    <form id="form-vence" style="display:flex;flex-direction:column;gap:12px">
+      <p class="suave" style="margin:0">Lote del ${fechaCorta(lote.fecha)} (${esc(lote.origen)}): quedan ${lote.cantidadDisponible}.</p>
+      <label>¿Cuándo se vence? <input type="date" name="vence" value="${lote.vence || ''}"></label>
+      <p class="suave" style="margin:0">Te avisamos en Inicio ${DIAS_POR_VENCER} días antes. Déjala vacía si no se vence.</p>
+    </form>
+    <div class="modal-pie"><button data-cerrar>Volver</button><button class="primario" form="form-vence">Guardar</button></div>`);
+  $('#form-vence', m).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const vence = e.target.vence.value || null;
+    intentar(async () => {
+      await api(`/api/inventario/lotes/${lote.id}/vencimiento`, { metodo: 'PUT', datos: { vence } });
+      cerrarModal();
+      avisar(vence ? 'Fecha de vencimiento guardada' : 'El lote quedó sin vencimiento');
+      recargar();
+    });
+  });
+}
+
 /** Lotes y acciones del producto elegido. */
 async function detalleProducto(p) {
   if (p.combo) { turnoFicha++; return detalleSet(p); }
@@ -827,7 +860,7 @@ async function detalleProducto(p) {
       <div class="dos-botones"><button type="button" data-accion="editar">${icono('editar', 18)}Editar</button><button type="button" data-accion="fotos">${icono('foto', 18)}Fotos (${p.imagenes.length})</button></div>
       <div class="lista-acciones">${p.activo ? accionFicha('pedir', 'camion', paraPedir.has(p.id) ? 'Ya está en Por pedir' : 'Agregar a Por pedir') : ''}${accionFicha('ajustar', 'caja', 'Ajustar existencias')}${accionFicha('historial', 'etiqueta', 'Historial de precios')}${accionFicha('trazabilidad', 'repetir', 'Entradas y salidas')}</div>
       <div><h3 style="margin:0 0 4px">Lotes que entraron</h3>
-        <div class="renglones">${lotes.map((l) => `<div><span>${fechaCorta(l.fecha)} · ${esc(l.origen)}<br><small>quedan ${l.cantidadDisponible} de ${l.cantidadInicial}</small></span><span>${cop(l.costoUnitario)}</span></div>`).join('') || '<p class="suave" style="margin:0">Todavía no ha entrado mercancía. Registra una compra.</p>'}</div>
+        <div class="renglones">${lotes.map((l) => `<div><span>${fechaCorta(l.fecha)} · ${esc(l.origen)}<br><small>quedan ${l.cantidadDisponible} de ${l.cantidadInicial}${l.vence && l.cantidadDisponible ? ' · ' + textoVence(l.vence) : ''}</small>${l.cantidadDisponible ? `<br><button type="button" class="enlace-boton" data-vence="${l.id}">${l.vence ? 'Cambiar vencimiento' : 'Poner vencimiento'}</button>` : ''}</span><span>${cop(l.costoUnitario)}</span></div>`).join('') || '<p class="suave" style="margin:0">Todavía no ha entrado mercancía. Registra una compra.</p>'}</div>
         ${lotes.length ? '<small class="suave">Se vende primero lo que entró antes.</small>' : ''}</div>
       ${pieFicha(p, 'producto')}`);
   const acciones = {
@@ -838,7 +871,7 @@ async function detalleProducto(p) {
       avisar(`${p.nombre} está en Por pedir (${plural(paraPedir.size, 'producto escogido', 'productos escogidos')})`);
       $('[data-accion="pedir"]', m).childNodes[1].textContent = 'Ya está en Por pedir';
     },
-    ajustar: () => ajustarInventario(p, recargar),
+    ajustar: () => ajustarInventario(p, recargar, lotes),
     historial: () => historialPrecios(p),
     sugerido: () => {
       if (!confirm(`¿Cambiar el precio de «${p.nombre}» de ${cop(p.precioVenta)} a ${cop(p.precioSugerido)}? También cambia en el catálogo.`)) return;
@@ -874,6 +907,7 @@ async function detalleProducto(p) {
     },
   };
   $$('[data-accion]', m).forEach((b) => b.addEventListener('click', acciones[b.dataset.accion]));
+  $$('[data-vence]', m).forEach((b) => b.addEventListener('click', () => cambiarVencimiento(p, lotes.find((l) => l.id === Number(b.dataset.vence)), recargar)));
 }
 
 /** Un set no tiene lotes: se muestra lo que incluye y para cuantos sets alcanza cada producto. */
@@ -1137,25 +1171,164 @@ async function historialPrecios(p) {
     </tbody></table></div><div class="modal-pie"><button data-cerrar>Cerrar</button></div>`);
 }
 
-function ajustarInventario(p, recargar) {
-  const m = abrirModal('Ajuste de existencias · ' + esc(p.nombre), `
+/** Motivos de un ajuste; «Otro» obliga a explicarlo. */
+const MOTIVOS_AJUSTE = { '-1': ['Dañado', 'Perdido', 'Regalo o muestra', 'Uso propio', 'Vencido', 'Otro'], 1: ['Lo encontré', 'Regalo del proveedor', 'Devolución', 'Otro'] };
+
+function ajustarInventario(p, recargar, lotes = []) {
+  const conUnidades = lotes.filter((l) => l.cantidadDisponible > 0).reverse(); // del mas antiguo al mas nuevo
+  const m = abrirModal('Ajustar existencias · ' + esc(p.nombre), `
     <form id="form-ajuste" class="campos">
-      <fieldset class="opciones parejo ancho"><legend>Tipo de ajuste</legend>${pastillas('tipo', [['1', 'Entrada (sumar)'], ['-1', 'Salida (restar)']], '1')}</fieldset>
-      <label>Cantidad <input type="number" name="cantidad" min="1" required></label>
-      <label class="ancho">Motivo (opcional) <input name="motivo" placeholder="Conteo físico, regalo, daño…"></label>
-      <p class="ancho suave">Existencias actuales: ${p.existencias}. Las entradas usan el costo vigente (${cop(p.costo)}); las salidas descuentan por PEPS.</p>
+      <fieldset class="opciones parejo ancho"><legend>¿Qué pasó?</legend>${pastillas('tipo', [['-1', 'Salieron unidades'], ['1', 'Entraron unidades']], '-1')}</fieldset>
+      <label>¿Cuántas? <input type="number" name="cantidad" min="1" required></label>
+      <p class="suave" id="queda-ajuste" style="align-self:end;margin:0 0 12px"></p>
+      <fieldset class="opciones ancho"><legend>Motivo</legend><div id="motivos-ajuste" style="display:contents"></div></fieldset>
+      <label class="ancho"><span id="rotulo-detalle">Detalle (opcional)</span><input name="detalle" maxlength="150" placeholder="Ej. se cayó y se rompió la tapa"></label>
+      ${conUnidades.length > 1 ? `<label class="ancho" id="campo-lote">¿De qué lote? <select name="lote"><option value="">El más antiguo primero</option>${conUnidades.map((l) => `<option value="${l.id}">${fechaCorta(l.fecha)} · quedan ${l.cantidadDisponible}${l.vence ? ' · vence ' + fechaTexto(l.vence) : ''}</option>`).join('')}</select></label>` : ''}
     </form>
     <div class="modal-pie"><button data-cerrar>Cancelar</button><button class="primario" form="form-ajuste">Guardar ajuste</button></div>`);
-  $('#form-ajuste', m).addEventListener('submit', (e) => {
+  const form = $('#form-ajuste', m);
+  const tipo = () => form.querySelector('[name=tipo]:checked').value;
+  const motivo = () => form.querySelector('[name=motivo]:checked')?.value;
+  const refrescar = () => {
+    const queda = p.existencias + Number(tipo()) * Number(form.cantidad.value || 0);
+    $('#queda-ajuste', m).innerHTML = `Hay ${p.existencias} · ${queda < 0 ? '<span class="texto-perdida">no hay tantas</span>' : `quedarían <strong>${queda}</strong>`}`;
+    form.detalle.required = motivo() === 'Otro';
+    $('#rotulo-detalle', m).textContent = motivo() === 'Otro' ? 'Explica qué pasó' : 'Detalle (opcional)';
+    if ($('#campo-lote', m)) $('#campo-lote', m).hidden = tipo() === '1';
+  };
+  const ponerMotivos = () => { $('#motivos-ajuste', m).innerHTML = pastillas('motivo', MOTIVOS_AJUSTE[tipo()].map((x) => [x, x]), ''); };
+  ponerMotivos();
+  form.addEventListener('input', refrescar);
+  form.addEventListener('change', (e) => { if (e.target.name === 'tipo') ponerMotivos(); refrescar(); });
+  refrescar();
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const f = e.target;
+    if (!motivo()) return avisar('Escoge el motivo del ajuste', 'error');
+    const detalle = form.detalle.value.trim();
+    if (motivo() === 'Otro' && !detalle) return avisar('Explica qué pasó', 'error');
+    const texto = motivo() === 'Otro' ? detalle : motivo() + (detalle ? ': ' + detalle : '');
     intentar(async () => {
-      await api('/api/inventario/ajustes', { metodo: 'POST', datos: { productoId: p.id, cantidad: Number(f.cantidad.value) * Number(f.tipo.value), motivo: f.motivo.value } });
+      await api('/api/inventario/ajustes', { metodo: 'POST', datos: { productoId: p.id, cantidad: Number(form.cantidad.value) * Number(tipo()), motivo: texto,
+        loteId: tipo() === '-1' && form.lote?.value ? Number(form.lote.value) : null } });
       cerrarModal();
       avisar('Ajuste registrado');
       recargar();
     });
   });
+}
+
+/** Conteo fisico a medias: {productoId: {c: contado, s: lo que decia el sistema}}. Se guarda en este equipo. */
+const leerConteo = () => { try { return JSON.parse(localStorage.getItem('conteo')) || {}; } catch { return {}; } };
+const guardarConteo = (conteo) => { try { localStorage.setItem('conteo', JSON.stringify(conteo)); } catch { /* sin almacenamiento */ } };
+
+/** Conteo fisico: se escribe lo que hay en la tienda y al final se corrigen juntas las diferencias. */
+async function conteoFisico() {
+  const productos = (await api('/api/productos?soloActivos=true')).filter((p) => !p.combo)
+    .sort((a, b) => (a.marca || '').localeCompare(b.marca || '', 'es') || a.nombre.localeCompare(b.nombre, 'es'));
+  const conteo = leerConteo();
+  // Si las existencias cambiaron despues de contar (por ejemplo, una venta), ese producto se cuenta otra vez.
+  const cambiaron = [];
+  Object.keys(conteo).forEach((id) => {
+    const p = productos.find((x) => x.id === Number(id));
+    if (p && conteo[id].s === p.existencias) return;
+    if (p) cambiaron.push(p.nombre);
+    delete conteo[id];
+  });
+  guardarConteo(conteo);
+  const marcas = [...new Set(productos.map((p) => p.marca).filter(Boolean))];
+  const diferencia = (p) => conteo[p.id] ? conteo[p.id].c - p.existencias : null;
+  const estado = { ver: 'todos', texto: '', marca: '', cuantos: POR_PARTE };
+  const VER = { todos: () => true, hay: (p) => p.existencias > 0, faltan: (p) => !conteo[p.id], diferencias: (p) => !!diferencia(p) };
+  $('#contenido-inventario').innerHTML = `
+    <div class="aviso-caja"><div>Cuenta lo que hay en la tienda y escríbelo. El inventario <strong>no cambia</strong> hasta que revises las diferencias y las corrijas. Lo que llevas se guarda en este equipo.
+      <br>Cuenta también lo apartado para pedidos <strong>por confirmar</strong>. No cuentes lo de pedidos <strong>ya confirmados</strong>: el sistema ya lo descontó.</div></div>
+    ${cambiaron.length ? `<div class="aviso-caja"><div><strong>Vuelve a contar:</strong> ${esc(cambiaron.slice(0, 5).join(', '))}${cambiaron.length > 5 ? ` y ${cambiaron.length - 5} más` : ''}. Sus existencias cambiaron después de contarlos.</div></div>` : ''}
+    <div class="barra">
+      <div class="buscador">${icono('buscar')}<input id="buscar-conteo" type="search" placeholder="Nombre, código o marca" aria-label="Buscar producto"></div>
+      <select id="marca-conteo" aria-label="Marca" style="flex:0 1 220px"><option value="">Todas las marcas</option>${marcas.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+    </div>
+    <div class="chips" role="group" aria-label="Qué productos ver">${[['todos', 'Todos'], ['hay', 'Con existencias'], ['faltan', 'Sin contar'], ['diferencias', 'Con diferencia']].map(([v, x]) => `<button type="button" class="chip" data-conteo="${v}">${x}</button>`).join('')}</div>
+    <section id="lista-conteo"></section>
+    <div class="barra-pedido" id="barra-conteo" hidden><div><strong id="conteo-cuantos"></strong><span id="conteo-diferencias"></span></div>
+      <button type="button" class="enlace-boton" id="borrar-conteo">Empezar de nuevo</button><button type="button" class="primario" id="revisar-conteo">Revisar</button></div>`;
+  const conDiferencia = () => productos.filter(VER.diferencias);
+  const textoDiferencia = (p) => {
+    const d = diferencia(p);
+    return d === null ? '' : d === 0 ? '<span class="etiqueta ok">Coincide</span>' : `<span class="etiqueta ${d < 0 ? 'agotado' : 'bajo'}">${d < 0 ? 'Faltan ' + -d : 'Sobran ' + d}</span>`;
+  };
+  const resumen = () => {
+    const n = Object.keys(conteo).length, d = conDiferencia().length;
+    $('#barra-conteo').hidden = !n;
+    $('#conteo-cuantos').textContent = `${n} de ${productos.length} contados`;
+    $('#conteo-diferencias').textContent = d ? `${d} con diferencia` : 'Todo coincide';
+  };
+  const dibujar = () => {
+    $$('[data-conteo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.conteo === estado.ver)));
+    const texto = normalizar(estado.texto);
+    const lista = productos.filter((p) => VER[estado.ver](p) && (!estado.marca || p.marca === estado.marca)
+      && (!texto || normalizar(`${p.nombre} ${p.codigo} ${p.codigoRevista || ''} ${p.marca}`).includes(texto)));
+    const visibles = lista.slice(0, estado.cuantos);
+    $('#lista-conteo').innerHTML = lista.length ? `<ul class="conteo tarjeta">${visibles.map((p) => `<li data-id="${p.id}">
+        <img class="miniatura" src="${fotoProducto(p)}" alt="" loading="lazy">
+        <div><strong>${esc(p.nombre)}</strong><span>${esc(p.codigo)} · ${esc(p.marca)} · sistema: ${p.existencias}</span><span class="resultado">${textoDiferencia(p)}</span></div>
+        <input type="number" min="0" inputmode="numeric" value="${conteo[p.id]?.c ?? ''}" placeholder="—" aria-label="Cuántos hay de ${esc(p.nombre)}"></li>`).join('')}</ul>${botonVerMas(visibles.length, lista.length)}`
+      : `<div class="tarjeta vacio">${estado.ver === 'diferencias' ? 'No hay diferencias hasta ahora.' : estado.ver === 'faltan' && !texto && !estado.marca ? 'Ya contaste todo.' : 'No hay productos con ese filtro.'}</div>`;
+    $('#lista-conteo [data-ver-mas]')?.addEventListener('click', () => { estado.cuantos += POR_PARTE; dibujar(); });
+    resumen();
+  };
+  const cambiar = (cambios) => { Object.assign(estado, cambios, { cuantos: POR_PARTE }); dibujar(); };
+  $('#lista-conteo').addEventListener('input', (e) => {
+    const fila = e.target.closest('li');
+    const p = productos.find((x) => x.id === Number(fila.dataset.id));
+    const n = Number(e.target.value);
+    if (e.target.value === '' || !Number.isInteger(n) || n < 0) delete conteo[p.id];
+    else conteo[p.id] = { c: n, s: p.existencias };
+    guardarConteo(conteo);
+    fila.querySelector('.resultado').innerHTML = textoDiferencia(p);
+    resumen();
+  });
+  // Enter pasa al siguiente, para contar sin soltar el teclado.
+  $('#lista-conteo').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.closest('li').nextElementSibling?.querySelector('input').select(); }
+  });
+  let espera;
+  $('#buscar-conteo').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(() => $('#buscar-conteo') && cambiar({ texto: $('#buscar-conteo').value }), 200); });
+  $('#marca-conteo').addEventListener('change', (e) => cambiar({ marca: e.target.value }));
+  $$('[data-conteo]').forEach((b) => b.addEventListener('click', () => cambiar({ ver: b.dataset.conteo })));
+  const vaciar = () => { Object.keys(conteo).forEach((id) => delete conteo[id]); guardarConteo(conteo); };
+  $('#borrar-conteo').addEventListener('click', () => {
+    if (!confirm('¿Borrar lo que llevas contado? El inventario no cambia.')) return;
+    vaciar();
+    dibujar();
+  });
+  $('#revisar-conteo').addEventListener('click', () => {
+    const lista = conDiferencia();
+    const suma = (signo) => lista.filter((p) => diferencia(p) * signo > 0).reduce((s, p) => ({ u: s.u + diferencia(p) * signo, v: s.v + diferencia(p) * signo * p.costo }), { u: 0, v: 0 });
+    const faltan = suma(-1), sobran = suma(1);
+    const sinContar = productos.filter(VER.faltan).length;
+    const m = abrirModal('Revisar el conteo', lista.length ? `
+      <p>${[faltan.u && `Faltan <strong>${plural(faltan.u, 'unidad', 'unidades')}</strong> (${cop(faltan.v)} al costo)`, sobran.u && `sobran <strong>${plural(sobran.u, 'unidad', 'unidades')}</strong> (${cop(sobran.v)})`].filter(Boolean).join(' y ').replace(/^s/, 'S')}.</p>
+      <div class="tabla-contenedor"><table><thead><tr><th>Producto</th><th class="num">Sistema</th><th class="num">Contaste</th><th class="num">Diferencia</th></tr></thead>
+        <tbody>${lista.map((p) => `<tr><td>${esc(p.nombre)} <span class="suave">· ${esc(p.codigo)}</span></td><td class="num">${p.existencias}</td><td class="num">${conteo[p.id].c}</td><td class="num"><strong class="${diferencia(p) < 0 ? 'texto-perdida' : ''}">${diferencia(p) > 0 ? '+' : '−'}${Math.abs(diferencia(p))}</strong></td></tr>`).join('')}</tbody></table></div>
+      <label style="margin-top:12px">Nota (opcional) <input id="nota-conteo" maxlength="150" placeholder="Ej. conteo de fin de mes"></label>
+      ${sinContar ? `<p class="suave">${plural(sinContar, 'producto sin contar queda', 'productos sin contar quedan')} como están.</p>` : ''}
+      <div class="modal-pie"><button data-cerrar>Seguir contando</button><button class="primario" id="corregir-conteo">Corregir inventario</button></div>`
+      : `<p>Lo que contaste <strong>coincide</strong> con el sistema. No hay nada que corregir.</p>${sinContar ? `<p class="suave">Te faltan ${plural(sinContar, 'producto', 'productos')} por contar.</p>` : ''}
+      <div class="modal-pie"><button data-cerrar>Seguir contando</button><button class="primario" id="terminar-conteo">Terminar conteo</button></div>`, { grande: lista.length > 0 });
+    $('#terminar-conteo', m)?.addEventListener('click', () => { vaciar(); cerrarModal(); dibujar(); avisar('Conteo terminado: todo coincide'); });
+    $('#corregir-conteo', m)?.addEventListener('click', () => intentar(async () => {
+      try {
+        const r = await api('/api/inventario/conteo', { metodo: 'POST', datos: { nota: $('#nota-conteo', m).value.trim() || null,
+          items: lista.map((p) => ({ productoId: p.id, contado: conteo[p.id].c, sistema: conteo[p.id].s })) } });
+        vaciar();
+        avisar(`Conteo ${r.numero}: ${plural(r.corregidos, 'producto corregido', 'productos corregidos')}`);
+      } finally {
+        cerrarModal();
+        await conteoFisico(); // con las existencias nuevas; si algo cambio, pide contarlo otra vez
+      }
+    }));
+  });
+  dibujar();
 }
 
 const TIPOS_MOV = { COMPRA: 'Compra', VENTA: 'Venta', AJUSTE_ENTRADA: 'Ajuste +', AJUSTE_SALIDA: 'Ajuste −', ANULACION_VENTA: 'Anulación venta', ANULACION_COMPRA: 'Anulación compra' };
@@ -1715,7 +1888,9 @@ async function nuevaCompra() {
       <label>Cantidad <input type="number" name="cantidad" min="1" value="${previo?.cantidad ?? 1}"></label>
       <label>Costo unitario <input type="number" name="costo" min="0"></label>
       <div class="subtotal" aria-label="Subtotal">$0</div>
-      <button type="button" class="icono peligro" aria-label="Quitar línea">✕</button><div class="aviso-caja bajo-precio" hidden></div>`;
+      <button type="button" class="icono peligro" aria-label="Quitar línea">✕</button><div class="aviso-caja bajo-precio" hidden></div>
+      ${porArmar ? '' : `<div class="vence"><button type="button" class="enlace-boton" ${previo?.vence ? 'hidden' : ''}>Poner fecha de vencimiento</button><label ${previo?.vence ? '' : 'hidden'}>Vence el (opcional) <input type="date" name="vence" value="${previo?.vence || ''}"></label></div>`}`;
+    linea.querySelector('.vence button')?.addEventListener('click', (e) => { e.target.hidden = true; linea.querySelector('.vence label').hidden = false; linea.querySelector('[name=vence]').focus(); });
     const sel = linea.querySelector('select');
     const costo = linea.querySelector('[name=costo]');
     const ponerCosto = () => { costo.value = sel.selectedOptions[0].dataset.costo; refrescar(); };
@@ -1884,6 +2059,7 @@ async function nuevaCompra() {
       productoId: Number(l.querySelector('select').value),
       cantidad: Number(l.querySelector('[name=cantidad]').value),
       costoUnitario: Number(l.querySelector('[name=costo]').value),
+      vence: l.querySelector('[name=vence]')?.value || null,
     })).filter((i) => !transito || i.cantidad > 0);
     if (!items.length) return avisar(transito ? 'No hay nada para recibir: todo está en 0' : 'Agrega al menos un producto', 'error');
     const falto = transito ? loQueFalto().reduce((s, x) => s + x.falta, 0) : 0;

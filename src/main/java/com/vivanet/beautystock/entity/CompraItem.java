@@ -1,5 +1,7 @@
 package com.vivanet.beautystock.entity;
 
+import java.time.LocalDate;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -25,6 +27,9 @@ public class CompraItem {
     private long costoUnitario;
     private long subtotal;
 
+    /** Vencimiento que se escribio al registrar la compra (opcional). */
+    private LocalDate vence;
+
     protected CompraItem() {
     }
 
@@ -42,4 +47,6 @@ public class CompraItem {
     public int getCantidad() { return cantidad; }
     public long getCostoUnitario() { return costoUnitario; }
     public long getSubtotal() { return subtotal; }
+    public LocalDate getVence() { return vence; }
+    public void setVence(LocalDate vence) { this.vence = vence; }
 }

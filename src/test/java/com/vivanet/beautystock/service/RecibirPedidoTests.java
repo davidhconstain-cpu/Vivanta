@@ -50,7 +50,7 @@ class RecibirPedidoTests {
     }
 
     private static CompraItemRequest llego(long productoId, int cantidad) {
-        return new CompraItemRequest(productoId, cantidad, 1000);
+        return new CompraItemRequest(productoId, cantidad, 1000, null);
     }
 
     private CompraRequest compra(Boolean siguen, LocalDateTime version, CompraItemRequest... items) {
