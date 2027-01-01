@@ -453,3 +453,8 @@ details.numeros summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .conteo .resultado .etiqueta { display: inline-block; margin-top: 4px; }
 .conteo input { text-align: center; font-weight: 600; }
 @media (max-width: 900px) { .conteo { padding: 4px 14px; } .conteo li { grid-template-columns: 44px minmax(0, 1fr) 76px; gap: 10px; } }
+
+/* ---------- Cuenta de cobro ---------- */
+.hojas-cobro { display: flex; flex-direction: column; gap: 14px; max-height: 58vh; overflow-y: auto; background: var(--superficie-2); border-radius: 12px; padding: 14px; }
+.hojas-cobro canvas { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; box-shadow: 0 1px 6px rgba(42, 22, 27, .18); }
+.aviso-cobro { background: var(--aviso-fondo); color: var(--aviso); border-radius: 10px; padding: 10px 14px; }

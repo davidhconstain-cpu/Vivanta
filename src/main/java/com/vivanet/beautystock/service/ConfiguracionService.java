@@ -159,6 +159,7 @@ public class ConfiguracionService implements ApplicationRunner {
         c.setCatalogoHabilitado(datos.catalogoHabilitado());
         c.setMostrarAgotados(datos.mostrarAgotados());
         c.setNotasRecibo(datos.notasRecibo());
+        c.setDatosPago(datos.datosPago());
         c.setReciboMostrarLogo(datos.reciboMostrarLogo());
         c.setReciboMostrarDireccion(datos.reciboMostrarDireccion());
         c.setReciboMostrarTelefono(datos.reciboMostrarTelefono());
@@ -268,7 +269,8 @@ public class ConfiguracionService implements ApplicationRunner {
                 c.isMostrarAgotados(), c.getNotasRecibo(), c.isReciboMostrarLogo(), c.isReciboMostrarDireccion(),
                 c.isReciboMostrarTelefono(), c.isReciboMostrarCliente(), c.getLogoContentType() != null,
                 c.getMetaVentasMes(), c.getMetaUtilidadMes(), c.getEnvioGratisDesde(),
-                c.getFrase(), c.getColorPrincipal(), c.logoParaMostrar(), c.getLogoBlancoUrl(), c.getIconoUrl());
+                c.getFrase(), c.getColorPrincipal(), c.logoParaMostrar(), c.getLogoBlancoUrl(), c.getIconoUrl(),
+                c.getDatosPago());
     }
 
     /** Deja solo los digitos y agrega el indicativo de Colombia (57) si hace falta. */

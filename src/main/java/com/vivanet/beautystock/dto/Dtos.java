@@ -317,7 +317,9 @@ public final class Dtos {
             /** Marca: frase y color se editan aqui; los logos se suben aparte (solo lectura). */
             @Size(max = 120, message = "debe tener máximo 120 caracteres") String frase,
             @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "debe ser un color como #C65360") String colorPrincipal,
-            String logoUrl, String logoBlancoUrl, String iconoUrl) {
+            String logoUrl, String logoBlancoUrl, String iconoUrl,
+            /** Como pagar (Nequi, cuenta): sale en la cuenta de cobro. */
+            @Size(max = 500, message = "debe tener máximo 500 caracteres") String datosPago) {
     }
 
     /** Lo que identifica al negocio (login, paginas de error, encabezado del admin). Es publico. */

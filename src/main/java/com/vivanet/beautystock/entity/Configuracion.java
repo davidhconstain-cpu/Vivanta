@@ -57,6 +57,9 @@ public class Configuracion {
 
     @Column(columnDefinition = "text")
     private String notasRecibo;
+    /** Nequi, cuenta bancaria... Sale en la cuenta de cobro que se envia a los clientes. */
+    @Column(columnDefinition = "text")
+    private String datosPago;
 
     private boolean reciboMostrarLogo = true;
     private boolean reciboMostrarDireccion = true;
@@ -127,6 +130,8 @@ public class Configuracion {
     public void setMostrarAgotados(boolean v) { this.mostrarAgotados = v; }
     public String getNotasRecibo() { return notasRecibo; }
     public void setNotasRecibo(String v) { this.notasRecibo = v; }
+    public String getDatosPago() { return datosPago; }
+    public void setDatosPago(String v) { this.datosPago = v; }
     public boolean isReciboMostrarLogo() { return reciboMostrarLogo; }
     public void setReciboMostrarLogo(boolean v) { this.reciboMostrarLogo = v; }
     public boolean isReciboMostrarDireccion() { return reciboMostrarDireccion; }

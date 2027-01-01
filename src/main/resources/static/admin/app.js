@@ -2584,12 +2584,14 @@ async function clientes() {
         <button type="button" class="icono" data-editar aria-label="Editar a ${esc(c.nombre)}">${icono('editar', 18)}</button></div>
       <div class="destacada" style="padding:18px"><span class="rotulo" style="font-size:14px">Saldo pendiente</span><div class="cifra-grande" style="font-size:36px">${cop(c.saldo)}</div>
         <span class="rotulo" style="font-size:14px;font-weight:400">${c.ultimaCompra ? 'Última compra el ' + fecha(c.ultimaCompra) : 'Aún no ha comprado'}</span></div>
+      ${c.saldo ? `<button type="button" data-cobro>${icono('archivo', 18)}Cuenta de cobro en PDF</button>` : ''}
       ${c.saldo ? `<div><h3 style="margin:0">Registrar abono</h3>${formularioAbono()}<small class="suave">Se aplica a las deudas más antiguas primero.</small></div>` : ''}
       ${c.saldo && c.telefono ? `<div style="display:flex;flex-direction:column;gap:10px"><h3 style="margin:0">Mensaje de cobro</h3><p class="mensaje-cobro">${esc(textoCobro(c))}</p>
         <a class="boton tenue" target="_blank" rel="noopener" href="${enlaceCobro(c)}">${icono('whatsapp', 18)}Enviar por WhatsApp</a></div>` : ''}
       <button type="button" data-historial>Ver historial de compras</button></div>`;
     f.scrollTop = 0;
     $('[data-editar]', f).addEventListener('click', () => formularioCliente(c, cargar));
+    $('[data-cobro]', f)?.addEventListener('click', () => intentar(() => abrirCuentaCobro(c.id, cargar)));
     $('[data-historial]', f).addEventListener('click', () => intentar(() => verCliente(c.id, cargar)));
     $('#form-abono', f)?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -2677,7 +2679,8 @@ async function verCliente(id, recargar) {
     </tbody></table></div>
     <h3 style="margin-top:1em">Pagos y abonos</h3>
     ${tablaPagos(d.pagos)}
-    <div class="modal-pie">${c.telefono ? `<a class="boton" target="_blank" rel="noopener" href="${c.saldo ? enlaceCobro(c) : 'https://wa.me/' + telWa(c.telefono)}">${c.saldo ? 'Cobrar por WhatsApp' : 'WhatsApp'}</a>` : ''}<button class="primario" data-cerrar>Cerrar</button></div>`, { grande: true });
+    <div class="modal-pie">${c.saldo ? '<button type="button" data-cobro>Cuenta de cobro</button>' : ''}${c.telefono ? `<a class="boton" target="_blank" rel="noopener" href="${c.saldo ? enlaceCobro(c) : 'https://wa.me/' + telWa(c.telefono)}">${c.saldo ? 'Cobrar por WhatsApp' : 'WhatsApp'}</a>` : ''}<button class="primario" data-cerrar>Cerrar</button></div>`, { grande: true });
+  $('[data-cobro]', m)?.addEventListener('click', () => intentar(() => abrirCuentaCobro(id, recargar)));
   $('#form-abono', m)?.addEventListener('submit', (e) => {
     e.preventDefault();
     intentar(async () => {
@@ -3337,6 +3340,7 @@ async function configuracion() {
       <section class="tarjeta" id="config-recibos"><h2>Recibos</h2>
         <div class="fila">${check('reciboMostrarLogo', 'Logo')}${check('reciboMostrarDireccion', 'Dirección')}${check('reciboMostrarTelefono', 'Teléfono')}${check('reciboMostrarCliente', 'Datos del cliente')}</div>
         <label style="margin-top:.8em">Notas al pie del recibo <textarea name="notasRecibo">${esc(c.notasRecibo)}</textarea></label>
+        <label style="margin-top:.8em">Cómo te pagan (sale en la cuenta de cobro) <textarea name="datosPago" maxlength="500" placeholder="Ej. Nequi 300 123 4567 a nombre de…">${esc(c.datosPago)}</textarea></label>
       </section>
       <div class="fila fin"><button class="primario">Guardar cambios</button></div>
     </form>
